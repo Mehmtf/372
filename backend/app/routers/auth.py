@@ -29,7 +29,7 @@ async def register(payload: RegisterRequest, db: AsyncSession = Depends(get_db))
     db.add(user)
     await db.commit()
     await db.refresh(user)
-    return user
+    return {"id": str(user.id), "email": user.email, "username": user.username}
 
 
 @router.post("/login", response_model=TokenResponse)
