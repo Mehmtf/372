@@ -1,111 +1,146 @@
-# 372 - Database Course Project
+# 372 - Veritabanı Dersi Proje
 
-## Tech Stack
+## Teknoloji Yığını
 
-| Layer     | Technology               |
-|-----------|--------------------------|
-| Frontend  | React + Vite + Chakra UI v3 |
-| Backend   | FastAPI (Python)         |
-| Database  | PostgreSQL via Supabase  |
-| DB UI     | pgAdmin4                 |
+| Katman     | Teknoloji                    |
+|------------|------------------------------|
+| Frontend   | React + Vite + Chakra UI v3  |
+| Backend    | FastAPI (Python 3.12)        |
+| Veritabanı | PostgreSQL (Supabase)        |
+| DB Arayüzü | pgAdmin4                     |
 
-## Project Structure
+## Klasör Yapısı
 
 ```
 372/
-├── frontend/      # React + Vite + Chakra UI v3
-├── backend/       # FastAPI
-├── database/      # SQL schema, migrations, seed data
+├── frontend/    # React + Vite + Chakra UI v3
+├── backend/     # FastAPI
+├── database/    # SQL schema dosyaları
 └── README.md
 ```
 
 ---
 
-## Getting Started
+## Ön Gereksinimler (İlk Kurulum)
 
-### Prerequisites
-- Node.js 18+
-- Python 3.11+
-- pgAdmin4 (optional, for DB inspection)
-- Git
+### Python 3.12
+
+1. [python.org/downloads](https://www.python.org/downloads/)
+2. **"Download Python 3.12.x"**
+3. Kurulum sihirbazında **"Add python.exe to PATH"**
+4. Kurulum bittikten sonra PowerShell'i yeniden aç ve doğrula:
+   ```powershell
+   py -3.12 --version
+   # Python 3.12.x çıkmalı
+   ```
+
+### Node.js
+
+1. [nodejs.org](https://nodejs.org)
+2. **LTS** yazan sürümü indir
+3. Kurulumu tamamla, PowerShell'i yeniden aç ve doğrula:
+   ```powershell
+   node --version   # v20.x.x gibi bir şey çıkmalı
+   npm --version    # 10.x.x gibi bir şey çıkmalı
+   ```
+
+### Git & GitHub Desktop
+
+[desktop.github.com](https://desktop.github.com) Şahsen güthub desktop kullanıyorum.
 
 ---
 
-## 1. Database Setup (Supabase — Shared for all team members)
+## 1. Veritabanı
 
-The database is hosted on **Supabase** so all team members connect to the same PostgreSQL instance.
+Veritabanı **Supabase** üzerinde barındırılıyor, herkes aynı PostgreSQL instance'ına bağlanıyor.
 
-1. One team member creates a free project at [supabase.com](https://supabase.com)
-2. Go to **Project Settings > Database** and copy the connection string
-3. Share the `.env` values with your team **securely** (e.g., via WhatsApp/Discord — never commit to Git)
-4. Apply the schema by running the SQL files in pgAdmin4 or Supabase SQL Editor
+### Tabloları görüntüleme
 
-### Connecting pgAdmin4 to Supabase
+Tabloları görmek için pgAdmin4 gerekmez:
+> [supabase.com](https://supabase.com) → Projeye gir → Sol menü → **Table Editor**
 
-In pgAdmin4: **Add New Server**
-- **Host**: `db.<your-project-ref>.supabase.co`
+### pgAdmin4 ile bağlanma (opsiyonel)
+
+Daha gelişmiş SQL sorguları için pgAdmin4 kullanmak istersen:
+
+- **Host**: `aws-0-eu-west-2.pooler.supabase.com`
 - **Port**: `5432`
 - **Database**: `postgres`
-- **Username**: `postgres`
-- **Password**: (from Supabase dashboard)
+- **Username**: `postgres.ymmdhmiujfwgluqniutd`
+- **Password**: (ayrıca iletilecek)
 
 ---
 
-## 2. Backend Setup
+## 2. Backend Kurulumu
 
-```bash
+### İlk kurulum
+
+```powershell
 cd backend
-python -m venv venv
-
-# Windows
+py -3.12 -m venv venv
 venv\Scripts\activate
-
-# macOS/Linux
-source venv/bin/activate
-
 pip install -r requirements.txt
+```
 
-# Copy and fill in your .env file
-cp .env.example .env
+Sonra `.env` dosyasını oluştur (sana ayrıca iletilecek içerik):
+```powershell
+# backend/ klasörüne .env dosyası oluştur
+# İçeriği grup arkadaşından al, buraya yapıştır
+```
 
+### Her çalıştırmada
+
+```powershell
+cd backend
+venv\Scripts\activate
 uvicorn main:app --reload
 ```
 
-API docs available at: http://localhost:8000/docs
+✅ `http://localhost:8000/docs` adresinde API dokümantasyonu açılmalı.
 
 ---
 
-## 3. Frontend Setup
+## 3. Frontend Kurulumu
 
-```bash
+### İlk kurulum
+
+```powershell
 cd frontend
 npm install
+```
+
+### Her çalıştırmada
+
+```powershell
+cd frontend
 npm run dev
 ```
 
-App runs at: http://localhost:5173
+✅ `http://localhost:5173` adresinde uygulama açılmalı.
 
 ---
 
-## Environment Variables
+## Geliştirme Sırasında
 
-Each team member needs a `backend/.env` file (never commit this!):
+Her geliştirme oturumunda **iki terminal** açık olmalı:
 
-```env
-DATABASE_URL=postgresql://postgres:<password>@db.<ref>.supabase.co:5432/postgres
-SECRET_KEY=your-secret-key-here
-ALGORITHM=HS256
-ACCESS_TOKEN_EXPIRE_MINUTES=30
-```
+| Terminal 1 — Backend | Terminal 2 — Frontend |
+|---|---|
+| `cd backend` | `cd frontend` |
+| `venv\Scripts\activate` | `npm run dev` |
+| `uvicorn main:app --reload` | |
+
+- Backend'de bir `.py` dosyası değişirse → otomatik yenilenir
+- `.env` değişirse → `Ctrl+C` ile durdur, tekrar başlat
+- Frontend'de değişiklik → tarayıcı otomatik yenilenir
 
 ---
 
-## Git Workflow (Recommended)
+## Sayfa Adresleri
 
-```
-main        -- stable, working code only
-dev         -- integration branch
-feat/xxx    -- individual feature branches
-```
-
-Always open a Pull Request to `dev`, never push directly to `main`.
+| Sayfa | Adres |
+|---|---|
+| Login | http://localhost:5173/login |
+| Kayıt | http://localhost:5173/register |
+| Dashboard | http://localhost:5173/dashboard |
+| API Docs | http://localhost:8000/docs |

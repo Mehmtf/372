@@ -14,7 +14,6 @@ CREATE TABLE IF NOT EXISTS users (
     updated_at  TIMESTAMPTZ DEFAULT NOW()
 );
 
--- Auto-update updated_at on row change
 CREATE OR REPLACE FUNCTION update_updated_at_column()
 RETURNS TRIGGER AS $$
 BEGIN
