@@ -1,0 +1,28 @@
+{
+    "orange_main" : "#FA8B3D",
+    "analogous" : {
+        "red": "#FA3D4D",
+        "yellow": "#FAEA3D"
+    },
+    "complementary" : {
+        "blue": "#3DABFA"
+    },
+    "double_split_complementary" : {
+        "red": "#FA3D4D",
+        "yellow": "#FAEA3D",
+        "cyan": "#3DFAEA",
+        "blue": "#3D4DFA"
+    },
+    "rectangle" : {
+        "lime": "#ABFA3D",
+        "purple": "#8C3DFA"
+    },
+    "tetradic" : {
+        "green": "#4DFA3D",
+        "magenta": "#EA3DFA"
+    },
+    "triadic" : {
+        "triadic_green": "#3DFA8C",
+        "triadic_purple": "#8C3DFA"
+    }
+}
