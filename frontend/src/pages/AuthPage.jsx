@@ -2,7 +2,9 @@ import { useState } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { Box, Button, Field, Flex, Heading, Input, Stack, Text } from "@chakra-ui/react";
 import { authAPI } from "../api/auth.js";
-import { saveToken } from "../auth/session.js";
+import { saveToken, getSession } from "../auth/session.js";
+import { homePath } from "../navigation.js";
+import Logo from "../components/Logo.jsx";
 
 const ERROR_MESSAGES = {
   "Invalid email or password": "E-posta veya şifre hatalı.",
@@ -20,37 +22,6 @@ function formatTelefon(value) {
   return [digits.slice(0, 4), digits.slice(4, 7), digits.slice(7, 9), digits.slice(9, 11)]
     .filter(Boolean)
     .join(" ");
-}
-
-function BasketIcon({ color }) {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={color}
-      strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M5 10h14l-1.5 9.5a1 1 0 0 1-1 .5h-9a1 1 0 0 1-1-.5L5 10z" />
-      <path d="M9 10l3-6 3 6" />
-      <path d="M10 14v3M14 14v3" />
-    </svg>
-  );
-}
-
-function Logo({ onBrand }) {
-  return (
-    <Flex align="center" gap={3}>
-      <Flex
-        w={10}
-        h={10}
-        align="center"
-        justify="center"
-        borderRadius="lg"
-        bg={onBrand ? "brand.950" : "brand.500"}
-      >
-        <BasketIcon color={onBrand ? "#FA8B3D" : "#2B1606"} />
-      </Flex>
-      <Text fontSize="xl" fontWeight={800} letterSpacing="-0.02em" color="brand.950">
-        HızlıSepet
-      </Text>
-    </Flex>
-  );
 }
 
 function BrandPanel() {
@@ -132,7 +103,7 @@ export default function AuthPage({ mode }) {
         const res = await authAPI.login({ email: form.email, sifre: form.sifre });
         saveToken(res.data.access_token);
         // replace: login sayfası geçmişten çıkar, geri tuşu buraya dönmez
-        navigate("/dashboard", { replace: true });
+        navigate(homePath(getSession()?.rol), { replace: true });
       } else {
         // sifreTekrar yalnız arayüzde kontrol edilir, backend'e gönderilmez
         await authAPI.register({

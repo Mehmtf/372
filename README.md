@@ -142,5 +142,9 @@ Her geliştirme oturumunda **iki terminal** açık olmalı:
 |---|---|
 | Login | http://localhost:5173/login |
 | Kayıt | http://localhost:5173/register |
-| Dashboard | http://localhost:5173/dashboard |
+| Müşteri ana sayfası | http://localhost:5173/isletmeler |
+| Kurye ana sayfası | http://localhost:5173/kurye/hazir |
+| Admin ana sayfası | http://localhost:5173/admin/siparisler |
 | API Docs | http://localhost:8000/docs |
+
+Giriş yapınca kullanıcı rolüne göre kendi ana sayfasına yönlendirilir. Menüler `frontend/src/navigation.js` dosyasında tanımlıdır.

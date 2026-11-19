@@ -1,12 +1,13 @@
 import { Routes, Route, Navigate } from "react-router-dom";
 import AuthPage from "./pages/AuthPage.jsx";
-import DashboardPage from "./pages/DashboardPage.jsx";
-import { RequireAuth, GuestOnly } from "./auth/RouteGuards.jsx";
+import PlaceholderPage from "./pages/PlaceholderPage.jsx";
+import AppLayout from "./layouts/AppLayout.jsx";
+import { RequireAuth, RequireRole, GuestOnly, HomeRedirect } from "./auth/RouteGuards.jsx";
 
 function App() {
   return (
     <Routes>
-      <Route path="/" element={<Navigate to="/login" replace />} />
+      <Route path="/" element={<HomeRedirect />} />
 
       {/* Yalnız giriş yapmamış kullanıcılar */}
       <Route element={<GuestOnly />}>
@@ -14,9 +15,32 @@ function App() {
         <Route path="/register" element={<AuthPage mode="register" />} />
       </Route>
 
-      {/* Yalnız giriş yapmış kullanıcılar */}
+      {/* Yalnız giriş yapmış kullanıcılar; hepsi ortak üst menüyle gösterilir */}
       <Route element={<RequireAuth />}>
-        <Route path="/dashboard" element={<DashboardPage />} />
+        <Route element={<AppLayout />}>
+          <Route element={<RequireRole roles={["MUSTERI"]} />}>
+            <Route path="/isletmeler" element={<PlaceholderPage title="İşletmeler" />} />
+            <Route path="/sepet" element={<PlaceholderPage title="Sepetim" />} />
+            <Route path="/siparislerim" element={<PlaceholderPage title="Siparişlerim" />} />
+            <Route path="/adreslerim" element={<PlaceholderPage title="Adreslerim" />} />
+            <Route path="/profilim" element={<PlaceholderPage title="Profilim" />} />
+          </Route>
+
+          <Route element={<RequireRole roles={["KURYE"]} />}>
+            <Route path="/kurye/hazir" element={<PlaceholderPage title="Hazır siparişler" />} />
+            <Route path="/kurye/aktif" element={<PlaceholderPage title="Aktif teslimat" />} />
+            <Route path="/kurye/gecmis" element={<PlaceholderPage title="Teslimat geçmişi" />} />
+            <Route path="/kurye/durum" element={<PlaceholderPage title="Çalışma durumu" />} />
+          </Route>
+
+          <Route element={<RequireRole roles={["ADMIN"]} />}>
+            <Route path="/admin/siparisler" element={<PlaceholderPage title="Sipariş yönetimi" />} />
+            <Route path="/admin/hesaplar" element={<PlaceholderPage title="Hesap yönetimi" />} />
+            <Route path="/admin/katalog" element={<PlaceholderPage title="Katalog" />} />
+            <Route path="/admin/kuponlar" element={<PlaceholderPage title="Kuponlar" />} />
+            <Route path="/admin/raporlar" element={<PlaceholderPage title="Raporlar" />} />
+          </Route>
+        </Route>
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

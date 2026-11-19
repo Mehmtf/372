@@ -1,3 +1,5 @@
+import { MENUS } from "../navigation.js";
+
 const TOKEN_KEY = "token";
 
 // JWT payload'u ikinci parçadır (base64url). Türkçe karakterler için UTF-8 olarak çözülür.
@@ -16,7 +18,8 @@ export function getSession() {
   try {
     const payload = decodePayload(token);
     // exp saniye cinsinden, Date.now() milisaniye
-    if (!payload.exp || payload.exp * 1000 <= Date.now()) {
+    // Tanınmayan rol de geçersiz sayılır; yoksa yönlendirmeler döngüye girer
+    if (!payload.exp || payload.exp * 1000 <= Date.now() || !(payload.rol in MENUS)) {
       clearSession();
       return null;
     }
