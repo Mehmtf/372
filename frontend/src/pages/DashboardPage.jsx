@@ -1,13 +1,14 @@
 import { useNavigate } from "react-router-dom";
 import { Box, Button, Heading, Text, Stack, Image } from "@chakra-ui/react";
 
-function getUsername() {
+function getAd() {
   try {
     const token = localStorage.getItem("token");
     if (!token) return null;
-    // JWT payload is the second part (base64 encoded)
-    const payload = JSON.parse(atob(token.split(".")[1]));
-    return payload.username ?? null;
+    // JWT payload'u ikinci parçadır (base64). Türkçe karakterler için UTF-8 olarak çözülür.
+    const bytes = Uint8Array.from(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+    const payload = JSON.parse(new TextDecoder().decode(bytes));
+    return payload.ad ?? null;
   } catch {
     return null;
   }
@@ -15,7 +16,7 @@ function getUsername() {
 
 export default function DashboardPage() {
   const navigate = useNavigate();
-  const username = getUsername();
+  const ad = getAd();
 
   const handleLogout = () => {
     localStorage.removeItem("token");
@@ -54,7 +55,7 @@ export default function DashboardPage() {
           <Text color="gray.400" fontSize="sm">
             👋 Hoşgeldin,{" "}
             <Text as="span" color="white" fontWeight={600}>
-              {username ?? "kullanıcı"}
+              {ad ?? "kullanıcı"}
             </Text>
           </Text>
           <Button

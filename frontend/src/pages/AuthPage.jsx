@@ -1,13 +1,25 @@
 import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, useLocation, Link } from "react-router-dom";
 import { Box, Button, Field, Flex, Heading, Input, Stack, Text } from "@chakra-ui/react";
 import { authAPI } from "../api/auth.js";
 
 const ERROR_MESSAGES = {
   "Invalid email or password": "E-posta veya şifre hatalı.",
   "Email already registered": "Bu e-posta adresi zaten kayıtlı.",
-  "Username already taken": "Bu kullanıcı adı alınmış.",
+  "Account is inactive": "Bu hesap pasif durumda.",
 };
+
+const EMPTY_FORM = { ad: "", soyad: "", email: "", telefon: "", sifre: "", sifreTekrar: "" };
+
+// "05321234567" -> "0532 123 45 67". Başta 0 yoksa eklenir, en fazla 11 hane alınır.
+function formatTelefon(value) {
+  let digits = value.replace(/\D/g, "");
+  if (digits && digits[0] !== "0") digits = "0" + digits;
+  digits = digits.slice(0, 11);
+  return [digits.slice(0, 4), digits.slice(4, 7), digits.slice(7, 9), digits.slice(9, 11)]
+    .filter(Boolean)
+    .join(" ");
+}
 
 function BasketIcon({ color }) {
   return (
@@ -84,25 +96,52 @@ function BrandPanel() {
 export default function AuthPage({ mode }) {
   const isLogin = mode === "login";
   const navigate = useNavigate();
-  const [form, setForm] = useState({ email: "", username: "", password: "" });
+  const location = useLocation();
+  // Kayıttan sonra giriş sayfasına yönlendirilirken başarı mesajı için gönderilir
+  const justRegistered = isLogin && location.state?.registered;
+  const [form, setForm] = useState(EMPTY_FORM);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const handleChange = (e) =>
-    setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setForm((prev) => ({ ...prev, [name]: name === "telefon" ? formatTelefon(value) : value }));
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+
+    // Veritabanına boşluksuz rakam olarak gider: "05321234567"
+    const telefonRakam = form.telefon.replace(/\D/g, "");
+
+    if (!isLogin && telefonRakam && telefonRakam.length !== 11) {
+      setError("Telefon numarası 11 haneli olmalı.");
+      return;
+    }
+
+    if (!isLogin && form.sifre !== form.sifreTekrar) {
+      setError("Şifreler eşleşmiyor.");
+      return;
+    }
+
     setLoading(true);
     try {
       if (isLogin) {
-        const res = await authAPI.login({ email: form.email, password: form.password });
+        const res = await authAPI.login({ email: form.email, sifre: form.sifre });
         localStorage.setItem("token", res.data.access_token);
         navigate("/dashboard"); // burası ilerleyen haftalarda güncellenecek
       } else {
-        await authAPI.register(form);
-        navigate("/login");
+        // sifreTekrar yalnız arayüzde kontrol edilir, backend'e gönderilmez
+        await authAPI.register({
+          ad: form.ad,
+          soyad: form.soyad,
+          email: form.email,
+          telefon: telefonRakam || null,
+          sifre: form.sifre,
+        });
+        setForm(EMPTY_FORM);
+        navigate("/login", { state: { registered: true } });
       }
     } catch (err) {
       // 422 hatalarında detail bir dizi olarak gelir, sadece metin olanı gösteriyoruz
@@ -160,6 +199,22 @@ export default function AuthPage({ mode }) {
               </Text>
             </Stack>
 
+            {justRegistered && !error && (
+              <Box
+                role="status"
+                bg="#ECFDF3"
+                borderLeft="4px solid"
+                borderColor="#3DFA8C"
+                borderRadius="md"
+                px={4}
+                py={3}
+              >
+                <Text color="#166534" fontSize="sm" fontWeight={500}>
+                  Hesabın oluşturuldu. Şimdi giriş yapabilirsin.
+                </Text>
+              </Box>
+            )}
+
             {error && (
               <Box
                 role="alert"
@@ -174,6 +229,34 @@ export default function AuthPage({ mode }) {
               </Box>
             )}
 
+            {/* maxLength değerleri kullanici tablosundaki VARCHAR boyutlarıyla aynı */}
+            {!isLogin && (
+              <Flex gap={4}>
+                <Field.Root flex="1">
+                  <Field.Label color="gray.700" fontWeight={600}>Ad</Field.Label>
+                  <Input
+                    {...inputProps}
+                    id="auth-ad"
+                    name="ad"
+                    autoComplete="given-name"
+                    maxLength={50}
+                    value={form.ad}
+                  />
+                </Field.Root>
+                <Field.Root flex="1">
+                  <Field.Label color="gray.700" fontWeight={600}>Soyad</Field.Label>
+                  <Input
+                    {...inputProps}
+                    id="auth-soyad"
+                    name="soyad"
+                    autoComplete="family-name"
+                    maxLength={50}
+                    value={form.soyad}
+                  />
+                </Field.Root>
+              </Flex>
+            )}
+
             <Field.Root>
               <Field.Label color="gray.700" fontWeight={600}>E-posta</Field.Label>
               <Input
@@ -183,21 +266,28 @@ export default function AuthPage({ mode }) {
                 type="email"
                 autoComplete="email"
                 placeholder="ornek@mail.com"
+                maxLength={100}
                 value={form.email}
               />
             </Field.Root>
 
             {!isLogin && (
               <Field.Root>
-                <Field.Label color="gray.700" fontWeight={600}>Kullanıcı adı</Field.Label>
+                <Field.Label color="gray.700" fontWeight={600}>
+                  Telefon{" "}
+                  <Text as="span" color="gray.500" fontWeight={400}>(isteğe bağlı)</Text>
+                </Field.Label>
                 <Input
                   {...inputProps}
-                  id="auth-username"
-                  name="username"
-                  type="text"
-                  autoComplete="username"
-                  placeholder="kullaniciadi"
-                  value={form.username}
+                  required={false}
+                  id="auth-telefon"
+                  name="telefon"
+                  type="tel"
+                  inputMode="numeric"
+                  autoComplete="tel"
+                  placeholder="05xx xxx xx xx"
+                  maxLength={14}
+                  value={form.telefon}
                 />
               </Field.Root>
             )}
@@ -206,14 +296,33 @@ export default function AuthPage({ mode }) {
               <Field.Label color="gray.700" fontWeight={600}>Şifre</Field.Label>
               <Input
                 {...inputProps}
-                id="auth-password"
-                name="password"
+                id="auth-sifre"
+                name="sifre"
                 type="password"
                 autoComplete={isLogin ? "current-password" : "new-password"}
                 placeholder="••••••••"
-                value={form.password}
+                minLength={isLogin ? undefined : 8}
+                value={form.sifre}
               />
+              {!isLogin && (
+                <Field.HelperText color="gray.500">En az 8 karakter.</Field.HelperText>
+              )}
             </Field.Root>
+
+            {!isLogin && (
+              <Field.Root>
+                <Field.Label color="gray.700" fontWeight={600}>Şifre tekrar</Field.Label>
+                <Input
+                  {...inputProps}
+                  id="auth-sifre-tekrar"
+                  name="sifreTekrar"
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="••••••••"
+                  value={form.sifreTekrar}
+                />
+              </Field.Root>
+            )}
 
             <Button
               id="auth-submit"

@@ -1,15 +1,27 @@
-from pydantic import BaseModel, EmailStr
+from typing import Optional
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 
+# Uzunluk sınırları kullanici tablosundaki VARCHAR boyutlarıyla aynıdır
 class RegisterRequest(BaseModel):
-    email: EmailStr
-    username: str
-    password: str
+    ad: str = Field(min_length=1, max_length=50)
+    soyad: str = Field(min_length=1, max_length=50)
+    email: EmailStr = Field(max_length=100)
+    telefon: Optional[str] = Field(default=None, max_length=20)
+    sifre: str = Field(min_length=8)
+
+    @field_validator("sifre")
+    @classmethod
+    def sifre_bcrypt_siniri(cls, v: str) -> str:
+        # bcrypt en fazla 72 bayt işler; Türkçe karakterler 2 bayt sayılır
+        if len(v.encode("utf-8")) > 72:
+            raise ValueError("Şifre çok uzun")
+        return v
 
 
 class LoginRequest(BaseModel):
     email: EmailStr
-    password: str
+    sifre: str
 
 
 class TokenResponse(BaseModel):
@@ -18,10 +30,8 @@ class TokenResponse(BaseModel):
 
 
 class UserResponse(BaseModel):
-    id: str
+    kullanici_id: int
+    ad: str
+    soyad: str
     email: str
-    username: str
-
-    class Config:
-        from_attributes = True
-
+    rol: str
