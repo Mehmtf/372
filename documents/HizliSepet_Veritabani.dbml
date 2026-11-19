@@ -1,0 +1,178 @@
+// HızlıSepet - ilişkisel şema (dbdiagram.io DBML)
+// schema.sql ile uyumludur. dbdiagram.io > Import/yapıştır ile diyagram üretilir.
+// Tüm yabancı anahtarlarda ON DELETE RESTRICT, ON UPDATE NO ACTION.
+// Kayıtlar fiziksel silinmez; aktif_mi ile pasife alınır.
+
+Project HizliSepet {
+  database_type: 'PostgreSQL'
+}
+
+Table kullanici {
+  kullanici_id serial [pk]
+  ad varchar(50) [not null]
+  soyad varchar(50) [not null]
+  email varchar(100) [unique, not null]
+  telefon varchar(20)
+  sifre_hash varchar(255) [not null, note: 'Parola özeti; düz metin saklanmaz']
+  rol varchar(10) [not null, note: 'CHECK: MUSTERI | KURYE | ADMIN']
+  kayit_tarihi timestamp [not null, default: `now()`]
+  aktif_mi boolean [not null, default: true]
+}
+
+Table musteri {
+  kullanici_id int [pk]
+  sadakat_puani int [not null, default: 0, note: 'CHECK >= 0']
+}
+
+Table kurye {
+  kullanici_id int [pk]
+  arac_tipi varchar(20) [not null, note: 'CHECK: MOTOSIKLET | ARABA | BISIKLET | SCOOTER']
+  plaka varchar(15) [unique, note: 'NULL olabilir; varsa tekil']
+  calisma_durumu varchar(10) [not null, default: 'PASIF', note: 'CHECK: MUSAIT | MESGUL | PASIF']
+}
+
+Table admin {
+  kullanici_id int [pk]
+  yetki_seviyesi int [not null, default: 1, note: 'CHECK 1-5']
+}
+
+Table adres {
+  adres_id serial [pk]
+  musteri_id int [not null]
+  baslik varchar(30)
+  il varchar(40) [not null]
+  ilce varchar(40) [not null]
+  mahalle varchar(60)
+  acik_adres varchar(255) [not null]
+  aktif_mi boolean [not null, default: true]
+
+  indexes {
+    (adres_id, musteri_id) [unique, name: 'uq_adres_sahip']
+    musteri_id [name: 'idx_adres_musteri']
+  }
+}
+
+Table isletme {
+  isletme_id serial [pk]
+  ad varchar(100) [not null]
+  tur varchar(10) [not null, note: 'CHECK: RESTORAN | MARKET']
+  telefon varchar(20)
+  il varchar(40) [not null]
+  ilce varchar(40) [not null]
+  min_sepet_tutari numeric(8,2) [not null, default: 0, note: 'CHECK >= 0']
+  aktif_mi boolean [not null, default: true]
+
+  indexes {
+    (il, ilce, tur) [name: 'idx_isletme_il_ilce_tur']
+  }
+}
+
+Table kategori {
+  kategori_id serial [pk]
+  ad varchar(50) [unique, not null]
+}
+
+Table urun {
+  urun_id serial [pk]
+  isletme_id int [not null]
+  kategori_id int [not null]
+  ad varchar(100) [not null]
+  fiyat numeric(8,2) [not null, note: 'CHECK > 0; güncel katalog fiyatı']
+  stok int [not null, default: 0, note: 'CHECK >= 0']
+  aktif_mi boolean [not null, default: true]
+
+  indexes {
+    (isletme_id, aktif_mi) [name: 'idx_urun_isletme_aktif']
+  }
+}
+
+Table kupon {
+  kupon_id serial [pk]
+  kod varchar(20) [unique, not null]
+  indirim_orani numeric(5,2) [not null, note: 'CHECK 0 < oran <= 100']
+  min_tutar numeric(8,2) [not null, default: 0]
+  son_kullanma_tarihi date [not null]
+  kullanim_limiti int [not null, default: 1, note: 'Kalan kullanım hakkı; CHECK >= 0']
+  aktif_mi boolean [not null, default: true]
+}
+
+Table siparis {
+  siparis_id serial [pk]
+  musteri_id int [not null]
+  adres_id int [not null]
+  isletme_id int [not null]
+  kurye_id int [note: 'Atama öncesi NULL']
+  kupon_id int [note: 'Kuponsuz siparişte NULL']
+  durum varchar(15) [not null, default: 'HAZIRLANIYOR', note: 'CHECK: HAZIRLANIYOR | HAZIR | YOLDA | TESLIM_EDILDI | IPTAL']
+  ara_toplam numeric(10,2) [not null, note: 'SUM(adet * birim_fiyat)']
+  indirim_tutari numeric(10,2) [not null, default: 0, note: '0 <= indirim <= ara_toplam']
+  toplam_tutar numeric(10,2) [not null, note: 'CHECK = ara_toplam - indirim_tutari']
+  olusturma_zamani timestamp [not null, default: `now()`]
+  teslim_zamani timestamp [note: 'Yalnız TESLIM_EDILDI durumunda dolu']
+
+  indexes {
+    (musteri_id, olusturma_zamani) [name: 'idx_siparis_musteri_zaman']
+    (isletme_id, olusturma_zamani) [name: 'idx_siparis_isletme_zaman']
+    (kurye_id, durum) [name: 'idx_siparis_kurye_durum']
+    durum [name: 'idx_siparis_durum']
+  }
+}
+
+Table siparis_kalemi {
+  siparis_id int [not null]
+  urun_id int [not null]
+  adet int [not null, note: 'CHECK > 0']
+  birim_fiyat numeric(8,2) [not null, note: 'Sipariş anındaki satış fiyatı']
+
+  indexes {
+    (siparis_id, urun_id) [pk]
+    urun_id [name: 'idx_kalem_urun']
+  }
+}
+
+Table odeme {
+  odeme_id serial [pk]
+  siparis_id int [unique, not null]
+  yontem varchar(15) [not null, note: 'CHECK: KREDI_KARTI | NAKIT']
+  tutar numeric(10,2) [not null, note: 'Sipariş toplam tutarıyla eşleşir']
+  durum varchar(10) [not null, default: 'BEKLIYOR', note: 'CHECK: BEKLIYOR | BASARILI | BASARISIZ | IADE']
+  odeme_zamani timestamp [note: 'BASARILI/IADE için dolu; BEKLIYOR/BASARISIZ için NULL']
+}
+
+Table yorum {
+  yorum_id serial [pk]
+  siparis_id int [unique, not null]
+  puan int [not null, note: 'CHECK 1-5']
+  metin text
+  tarih timestamp [not null, default: `now()`]
+}
+
+Table siparis_durum_log {
+  log_id bigserial [pk]
+  siparis_id int [not null]
+  eski_durum varchar(15) [note: 'Yalnız ilk kayıtta NULL']
+  yeni_durum varchar(15) [not null]
+  degisim_zamani timestamp [not null, default: `now()`]
+
+  indexes {
+    (siparis_id, degisim_zamani) [name: 'idx_log_siparis_zaman']
+  }
+}
+
+// ---- Yabancı anahtarlar (hepsi ON DELETE RESTRICT, ON UPDATE NO ACTION) ----
+Ref: musteri.kullanici_id - kullanici.kullanici_id [delete: restrict, update: no action]
+Ref: kurye.kullanici_id - kullanici.kullanici_id [delete: restrict, update: no action]
+Ref: admin.kullanici_id - kullanici.kullanici_id [delete: restrict, update: no action]
+Ref: adres.musteri_id > musteri.kullanici_id [delete: restrict, update: no action]
+Ref: urun.isletme_id > isletme.isletme_id [delete: restrict, update: no action]
+Ref: urun.kategori_id > kategori.kategori_id [delete: restrict, update: no action]
+Ref: siparis.musteri_id > musteri.kullanici_id [delete: restrict, update: no action]
+Ref: siparis.(adres_id, musteri_id) > adres.(adres_id, musteri_id) [delete: restrict, update: no action]
+Ref: siparis.isletme_id > isletme.isletme_id [delete: restrict, update: no action]
+Ref: siparis.kurye_id > kurye.kullanici_id [delete: restrict, update: no action]
+Ref: siparis.kupon_id > kupon.kupon_id [delete: restrict, update: no action]
+Ref: siparis_kalemi.siparis_id > siparis.siparis_id [delete: restrict, update: no action]
+Ref: siparis_kalemi.urun_id > urun.urun_id [delete: restrict, update: no action]
+Ref: odeme.siparis_id - siparis.siparis_id [delete: restrict, update: no action]
+Ref: yorum.siparis_id - siparis.siparis_id [delete: restrict, update: no action]
+Ref: siparis_durum_log.siparis_id > siparis.siparis_id [delete: restrict, update: no action]
