@@ -1,5 +1,5 @@
 import { createSystem, defaultConfig, defineConfig } from "@chakra-ui/react";
-import palette from "../public/colors_hex.json";
+import palette from "./colors_hex.json";
 
 // Ana renk colors_hex.json'daki orange_main; diğer tonlar ondan türetildi.
 const config = defineConfig({
