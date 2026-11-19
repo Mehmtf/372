@@ -1,26 +1,15 @@
 import { useNavigate } from "react-router-dom";
 import { Box, Button, Heading, Text, Stack, Image } from "@chakra-ui/react";
-
-function getAd() {
-  try {
-    const token = localStorage.getItem("token");
-    if (!token) return null;
-    // JWT payload'u ikinci parçadır (base64). Türkçe karakterler için UTF-8 olarak çözülür.
-    const bytes = Uint8Array.from(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
-    const payload = JSON.parse(new TextDecoder().decode(bytes));
-    return payload.ad ?? null;
-  } catch {
-    return null;
-  }
-}
+import { getSession, clearSession } from "../auth/session.js";
 
 export default function DashboardPage() {
   const navigate = useNavigate();
-  const ad = getAd();
+  const ad = getSession()?.ad;
 
   const handleLogout = () => {
-    localStorage.removeItem("token");
-    navigate("/login");
+    clearSession();
+    // replace: geri tuşu çıkıştan sonra dashboard'a dönmez
+    navigate("/login", { replace: true });
   };
 
   return (

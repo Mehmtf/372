@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { Box, Button, Field, Flex, Heading, Input, Stack, Text } from "@chakra-ui/react";
 import { authAPI } from "../api/auth.js";
+import { saveToken } from "../auth/session.js";
 
 const ERROR_MESSAGES = {
   "Invalid email or password": "E-posta veya şifre hatalı.",
@@ -129,8 +130,9 @@ export default function AuthPage({ mode }) {
     try {
       if (isLogin) {
         const res = await authAPI.login({ email: form.email, sifre: form.sifre });
-        localStorage.setItem("token", res.data.access_token);
-        navigate("/dashboard"); // burası ilerleyen haftalarda güncellenecek
+        saveToken(res.data.access_token);
+        // replace: login sayfası geçmişten çıkar, geri tuşu buraya dönmez
+        navigate("/dashboard", { replace: true });
       } else {
         // sifreTekrar yalnız arayüzde kontrol edilir, backend'e gönderilmez
         await authAPI.register({
@@ -141,7 +143,8 @@ export default function AuthPage({ mode }) {
           sifre: form.sifre,
         });
         setForm(EMPTY_FORM);
-        navigate("/login", { state: { registered: true } });
+        // replace: login ve register geçmişte tek kayıt kaplar
+        navigate("/login", { replace: true, state: { registered: true } });
       }
     } catch (err) {
       // 422 hatalarında detail bir dizi olarak gelir, sadece metin olanı gösteriyoruz
@@ -344,7 +347,7 @@ export default function AuthPage({ mode }) {
                 fontWeight={700}
                 _hover={{ textDecoration: "underline" }}
               >
-                <Link to={isLogin ? "/register" : "/login"} onClick={() => setError("")}>
+                <Link to={isLogin ? "/register" : "/login"} replace onClick={() => setError("")}>
                   {isLogin ? "Kayıt ol" : "Giriş yap"}
                 </Link>
               </Box>
