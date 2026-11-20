@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.routers import adres, auth
+from app.routers import adres, auth, konum
 
 app = FastAPI(title="372 Project API", version="0.1.0")
 
@@ -14,6 +14,7 @@ app.add_middleware(
 
 app.include_router(auth.router, prefix="/auth", tags=["auth"])
 app.include_router(adres.router, prefix="/adresler", tags=["adres"])
+app.include_router(konum.router, prefix="/konum", tags=["konum"])
 
 
 @app.get("/")

@@ -1,5 +1,6 @@
 from typing import Optional
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from app.utils.konum import il_ilce_gecerli_mi
 
 
 # Uzunluk sınırları adres tablosundaki VARCHAR boyutlarıyla aynıdır.
@@ -19,6 +20,14 @@ class AdresRequest(BaseModel):
     def bos_ise_null(cls, v: Optional[str]) -> Optional[str]:
         # İsteğe bağlı alan boş bırakıldıysa veritabanında '' yerine NULL saklanır
         return v or None
+
+    @model_validator(mode="after")
+    def il_ilce_listede(self):
+        # İl ve ilçe serbest metin değil: app/data/il_ilce.json'daki yazımla birebir olmalı
+        # ve ilçe o ile ait olmalı. Hatalıysa 422 döner.
+        if not il_ilce_gecerli_mi(self.il, self.ilce):
+            raise ValueError("Invalid il/ilce")
+        return self
 
 
 class AdresResponse(BaseModel):
