@@ -71,6 +71,8 @@ export default function AuthPage({ mode }) {
   const location = useLocation();
   // Kayıttan sonra giriş sayfasına yönlendirilirken başarı mesajı için gönderilir
   const justRegistered = isLogin && location.state?.registered;
+  // Bir API isteği 401 aldığında AppLayout buraya oturumBitti ile yönlendirir
+  const oturumBitti = isLogin && location.state?.oturumBitti;
   const [form, setForm] = useState(EMPTY_FORM);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -185,6 +187,24 @@ export default function AuthPage({ mode }) {
               >
                 <Text color="#166534" fontSize="sm" fontWeight={500}>
                   Hesabın oluşturuldu. Şimdi giriş yapabilirsin.
+                </Text>
+              </Box>
+            )}
+
+            {oturumBitti && !error && (
+              <Box
+                role="status"
+                bg="brand.50"
+                borderLeft="4px solid"
+                borderColor="brand.500"
+                borderRadius="md"
+                px={4}
+                py={3}
+              >
+                <Text color="brand.900" fontSize="sm" fontWeight={500}>
+                  {oturumBitti === "Account is inactive"
+                    ? "Hesabın pasife alınmış. Bilgi için yöneticiyle iletişime geç."
+                    : "Oturumun sona erdi. Devam etmek için tekrar giriş yap."}
                 </Text>
               </Box>
             )}

@@ -7,11 +7,9 @@ import { getIlIlce } from "../api/konum.js";
 
 // Müşteri: Adreslerim (rapor 5.2). Yalnız oturum sahibinin aktif adresleri gelir (backend filtreler).
 
+// 401 (oturum geçersiz) burada ele alınmaz: client.js oturumu kapatıp login'e yönlendirir
 const ERROR_MESSAGES = {
   "Address not found": "Adres bulunamadı. Liste yenilendi.",
-  "Not authenticated": "Oturumun sona ermiş. Tekrar giriş yap.",
-  "Invalid or expired token": "Oturumun sona ermiş. Tekrar giriş yap.",
-  "Account is inactive": "Bu hesap pasif durumda.",
 };
 
 function hataMesaji(err, fallback) {

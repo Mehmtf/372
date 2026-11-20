@@ -1,7 +1,9 @@
+import { useEffect } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { Box, Button, Flex, Text } from "@chakra-ui/react";
 import Logo from "../components/Logo.jsx";
 import { getSession, clearSession } from "../auth/session.js";
+import { setUnauthorizedHandler } from "../api/client.js";
 import { MENUS, homePath } from "../navigation.js";
 
 // Giriş yapmış kullanıcıların tüm sayfalarını saran ortak düzen: üst menü + sayfa içeriği
@@ -9,6 +11,15 @@ export default function AppLayout() {
   const navigate = useNavigate();
   const session = getSession();
   const menu = MENUS[session.rol];
+
+  // Herhangi bir API isteği 401 alırsa (client.js oturumu siler) login'e gidilir.
+  // Neden de birlikte gönderilir ki login sayfası uygun mesajı göstersin.
+  useEffect(() => {
+    setUnauthorizedHandler((detail) => {
+      navigate("/login", { replace: true, state: { oturumBitti: detail ?? true } });
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [navigate]);
 
   const handleLogout = () => {
     clearSession();
