@@ -50,6 +50,8 @@ Table adres {
     (adres_id, musteri_id) [unique, name: 'uq_adres_sahip']
     musteri_id [name: 'idx_adres_musteri']
   }
+
+  Note: 'Siparişte kullanılmış adresin musteri_id, baslik, il, ilce, mahalle ve acik_adres alanları değişmez (trg_adres_koru); yalnız aktif_mi değişebilir. Değişiklik için yeni kayıt açılır.'
 }
 
 Table isletme {

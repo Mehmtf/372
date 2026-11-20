@@ -19,7 +19,8 @@ DROP VIEW  IF EXISTS v_siparis_ozet, v_isletme_ciro, v_isletme_puan CASCADE;
 DROP TABLE IF EXISTS siparis_durum_log, yorum, odeme, siparis_kalemi, siparis,
                      kupon, urun, kategori, isletme, adres,
                      admin, kurye, musteri, kullanici CASCADE;
-DROP FUNCTION IF EXISTS trg_isa_kontrol(), trg_siparis_butunluk(), chk_isa(INT), chk_siparis(INT) CASCADE;
+DROP FUNCTION IF EXISTS trg_isa_kontrol(), trg_siparis_butunluk(), chk_isa(INT), chk_siparis(INT),
+                        trg_adres_koru() CASCADE;
 DROP PROCEDURE IF EXISTS siparis_durum_guncelle(INT, VARCHAR);
 
 -- =====================================================================
@@ -312,7 +313,8 @@ END;
 $$;
 
 -- =====================================================================
--- 5. TABLOLAR ARASI KURALLAR: ERTELENMİŞ KISIT TETİKLEYİCİLERİ (COMMIT anında)
+-- 5. TABLOLAR ARASI KURALLAR: TETİKLEYİCİLER
+--    5.1-5.2 ertelenmiş kısıt tetikleyicileri (COMMIT anında), 5.3 anlık BEFORE tetikleyici
 -- =====================================================================
 
 -- 5.1 Tam ve ayrık özelleştirme: her kullanıcı rolüne uyan tam bir alt sınıf kaydına sahip
@@ -419,6 +421,37 @@ CREATE CONSTRAINT TRIGGER ctrg_siparis_kalem AFTER INSERT OR UPDATE OR DELETE ON
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_siparis_butunluk();
 CREATE CONSTRAINT TRIGGER ctrg_siparis_odeme AFTER INSERT OR UPDATE OR DELETE ON odeme
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_siparis_butunluk();
+
+-- 5.3 Siparişte kullanılmış adresin sahibi, başlığı ve adres metni değişmez (rapor 3.5, 4.1).
+-- Değişiklik için yeni adres kaydı açılır, eskisi aktif_mi = FALSE yapılır; geçmiş sipariş eski
+-- kaydı göstermeye devam eder. aktif_mi değişikliği serbesttir.
+-- Ertelenmiş değil BEFORE tetikleyici: kural tek satırlık bir güncellemeyle ilgilidir, hemen
+-- kontrol edilip reddedilir.
+CREATE FUNCTION trg_adres_koru() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    -- Yalnız içerik değişiyorsa kontrol edilir. IS DISTINCT FROM, NULL olabilen baslik ve
+    -- mahalle için de doğru karşılaştırır (NULL = NULL sonucu NULL olurdu).
+    IF (NEW.musteri_id, NEW.baslik, NEW.il, NEW.ilce, NEW.mahalle, NEW.acik_adres)
+       IS DISTINCT FROM
+       (OLD.musteri_id, OLD.baslik, OLD.il, OLD.ilce, OLD.mahalle, OLD.acik_adres) THEN
+
+        -- Satır FOR UPDATE ile kilitlenir. Aynı anda bu adresle eklenmekte olan bir siparişin
+        -- FK kontrolü satıra FOR KEY SHARE kilidi koyar; FOR UPDATE onunla çakıştığı için o
+        -- sipariş bitene kadar beklenir. Kilit olmasaydı EXISTS henüz COMMIT edilmemiş
+        -- siparişi göremez ve kural delinebilirdi.
+        PERFORM 1 FROM adres WHERE adres_id = OLD.adres_id FOR UPDATE;
+
+        IF EXISTS (SELECT 1 FROM siparis WHERE adres_id = OLD.adres_id) THEN
+            RAISE EXCEPTION 'Adres % sipariste kullanildi; sahibi, basligi ve adres metni degistirilemez. Yeni adres kaydi acilmali.', OLD.adres_id
+                USING ERRCODE = 'integrity_constraint_violation';
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_adres_koru BEFORE UPDATE ON adres
+    FOR EACH ROW EXECUTE FUNCTION trg_adres_koru();
 
 -- =====================================================================
 -- 6. ROL BAZLI ERİŞİM (GRANT / REVOKE) - en az yetki ilkesi
