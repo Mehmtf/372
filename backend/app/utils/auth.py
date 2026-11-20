@@ -23,3 +23,9 @@ def create_access_token(data: dict) -> str:
     )
     to_encode.update({"exp": expire})
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+
+
+def decode_access_token(token: str) -> dict:
+    # İmzayı ve exp süresini doğrular; geçersizse jose.JWTError fırlatır
+    # (süresi dolmuş token için ExpiredSignatureError, o da JWTError'dır).
+    return jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])

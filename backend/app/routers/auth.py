@@ -3,7 +3,8 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
-from app.schemas.auth import RegisterRequest, LoginRequest, TokenResponse, UserResponse
+from app.dependencies import get_current_user
+from app.schemas.auth import RegisterRequest, LoginRequest, TokenResponse, UserResponse, CurrentUserResponse
 from app.utils.auth import hash_password, verify_password, create_access_token
 
 router = APIRouter()
@@ -83,3 +84,9 @@ async def login(payload: LoginRequest, db: AsyncSession = Depends(get_db)):
         "rol": kullanici["rol"],
     })
     return {"access_token": token, "token_type": "bearer"}
+
+
+@router.get("/me", response_model=CurrentUserResponse)
+async def me(kullanici: dict = Depends(get_current_user)):
+    # Token geçerli ve hesap aktifse oturum sahibini döner; değilse 401
+    return kullanici

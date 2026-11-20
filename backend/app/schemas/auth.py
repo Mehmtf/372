@@ -35,3 +35,9 @@ class UserResponse(BaseModel):
     soyad: str
     email: str
     rol: str
+
+
+class CurrentUserResponse(BaseModel):
+    kullanici_id: int
+    ad: str
+    rol: str
