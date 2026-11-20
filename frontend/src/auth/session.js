@@ -31,6 +31,11 @@ export function getSession() {
   }
 }
 
+// API isteklerine eklenecek ham token; oturum yoksa veya süresi dolmuşsa null
+export function getToken() {
+  return getSession() ? localStorage.getItem(TOKEN_KEY) : null;
+}
+
 export function saveToken(token) {
   localStorage.setItem(TOKEN_KEY, token);
 }

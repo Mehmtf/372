@@ -1,8 +1,4 @@
-import axios from "axios";
-
-const api = axios.create({
-  baseURL: "/api",
-});
+import api from "./client.js";
 
 export const authAPI = {
   register: (data) => api.post("/auth/register", data),

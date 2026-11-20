@@ -1,6 +1,7 @@
 import { Routes, Route, Navigate } from "react-router-dom";
 import AuthPage from "./pages/AuthPage.jsx";
 import PlaceholderPage from "./pages/PlaceholderPage.jsx";
+import AdreslerimPage from "./pages/AdreslerimPage.jsx";
 import AppLayout from "./layouts/AppLayout.jsx";
 import { RequireAuth, RequireRole, GuestOnly, HomeRedirect } from "./auth/RouteGuards.jsx";
 
@@ -22,7 +23,7 @@ function App() {
             <Route path="/isletmeler" element={<PlaceholderPage title="İşletmeler" />} />
             <Route path="/sepet" element={<PlaceholderPage title="Sepetim" />} />
             <Route path="/siparislerim" element={<PlaceholderPage title="Siparişlerim" />} />
-            <Route path="/adreslerim" element={<PlaceholderPage title="Adreslerim" />} />
+            <Route path="/adreslerim" element={<AdreslerimPage />} />
             <Route path="/profilim" element={<PlaceholderPage title="Profilim" />} />
           </Route>
 
