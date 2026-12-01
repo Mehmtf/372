@@ -72,6 +72,10 @@ Table isletme {
 Table kategori {
   kategori_id serial [pk]
   ad varchar(50) [unique, not null]
+
+  indexes {
+    `lower(ad)` [unique, name: 'uq_kategori_ad_kucuk', note: 'Harf büyüklüğünden bağımsız tekil ad']
+  }
 }
 
 Table urun {
@@ -86,6 +90,8 @@ Table urun {
   indexes {
     (isletme_id, aktif_mi) [name: 'idx_urun_isletme_aktif']
   }
+
+  Note: 'isletme_id değişmez (trg_urun_koru); başka işletmede satılacak ürün için yeni kayıt açılır.'
 }
 
 Table kupon {

@@ -20,7 +20,7 @@ DROP TABLE IF EXISTS siparis_durum_log, yorum, odeme, siparis_kalemi, siparis,
                      kupon, urun, kategori, isletme, adres,
                      admin, kurye, musteri, kullanici CASCADE;
 DROP FUNCTION IF EXISTS trg_isa_kontrol(), trg_siparis_butunluk(), chk_isa(INT), chk_siparis(INT),
-                        trg_adres_koru() CASCADE;
+                        trg_adres_koru(), trg_urun_koru() CASCADE;
 DROP PROCEDURE IF EXISTS siparis_durum_guncelle(INT, VARCHAR);
 
 -- =====================================================================
@@ -234,6 +234,10 @@ CREATE INDEX idx_urun_isletme_aktif     ON urun (isletme_id, aktif_mi);
 CREATE INDEX idx_adres_musteri          ON adres (musteri_id);
 CREATE INDEX idx_isletme_il_ilce_tur    ON isletme (il, ilce, tur);
 
+-- Kural indeksi (performans adayı değil): kategori adı harf büyüklüğünden bağımsız tekil.
+-- UNIQUE (ad) yalnız birebir aynı yazımı engeller; bu ifade indeksi "Pizza"/"pizza" çiftini de.
+CREATE UNIQUE INDEX uq_kategori_ad_kucuk ON kategori (lower(ad));
+
 -- =====================================================================
 -- 3. GÖRÜNÜMLER (VIEW)
 -- =====================================================================
@@ -314,7 +318,7 @@ $$;
 
 -- =====================================================================
 -- 5. TABLOLAR ARASI KURALLAR: TETİKLEYİCİLER
---    5.1-5.2 ertelenmiş kısıt tetikleyicileri (COMMIT anında), 5.3 anlık BEFORE tetikleyici
+--    5.1-5.2 ertelenmiş kısıt tetikleyicileri (COMMIT anında), 5.3-5.4 anlık BEFORE tetikleyiciler
 -- =====================================================================
 
 -- 5.1 Tam ve ayrık özelleştirme: her kullanıcı rolüne uyan tam bir alt sınıf kaydına sahip
@@ -452,6 +456,23 @@ $$;
 
 CREATE TRIGGER trg_adres_koru BEFORE UPDATE ON adres
     FOR EACH ROW EXECUTE FUNCTION trg_adres_koru();
+
+-- 5.4 Ürünün işletmesi değişmez (rapor 3.7: siparişin kullandığı ürünün işletmesi geçmiş
+-- sipariş bütünlüğünü bozacak şekilde değiştirilemez). Kural bilinçli olarak daha sıkıdır:
+-- hiç siparişte kullanılmamış ürün de taşınamaz; başka işletmede satılacaksa yeni ürün açılır.
+-- Böylece "kullanıldı mı?" kontrolü ve onun gerektirdiği satır kilidi gerekmez.
+-- WHEN koşulu sayesinde fiyat/stok güncellemelerinde fonksiyon hiç çağrılmaz.
+CREATE FUNCTION trg_urun_koru() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'Urun % baska isletmeye tasinamaz; yeni urun kaydi acilmali.', OLD.urun_id
+        USING ERRCODE = 'integrity_constraint_violation';
+END;
+$$;
+
+CREATE TRIGGER trg_urun_koru BEFORE UPDATE ON urun
+    FOR EACH ROW
+    WHEN (NEW.isletme_id IS DISTINCT FROM OLD.isletme_id)
+    EXECUTE FUNCTION trg_urun_koru();
 
 -- =====================================================================
 -- 6. ROL BAZLI ERİŞİM (GRANT / REVOKE) - en az yetki ilkesi
