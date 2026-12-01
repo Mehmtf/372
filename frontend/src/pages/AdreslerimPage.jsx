@@ -4,6 +4,7 @@ import {
 } from "@chakra-ui/react";
 import { adresAPI } from "../api/adres.js";
 import { getIlIlce } from "../api/konum.js";
+import Mesaj from "../components/Mesaj.jsx";
 
 // Müşteri: Adreslerim (rapor 5.2). Yalnız oturum sahibinin aktif adresleri gelir (backend filtreler).
 
@@ -29,23 +30,6 @@ const inputProps = {
   _placeholder: { color: "gray.400" },
   _hover: { borderColor: "gray.400" },
 };
-
-function Mesaj({ tip, children }) {
-  const hata = tip === "hata";
-  return (
-    <Box
-      role={hata ? "alert" : "status"}
-      bg={hata ? "#FFF1F2" : "#ECFDF3"}
-      borderLeft="4px solid"
-      borderColor={hata ? "accent.red" : "#3DFA8C"}
-      borderRadius="md"
-      px={4}
-      py={3}
-    >
-      <Text color={hata ? "#9F1239" : "#166534"} fontSize="sm" fontWeight={500}>{children}</Text>
-    </Box>
-  );
-}
 
 function OptionalLabel({ children }) {
   return (

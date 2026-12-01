@@ -5,6 +5,7 @@ import { authAPI } from "../api/auth.js";
 import { saveToken, getSession } from "../auth/session.js";
 import { homePath } from "../navigation.js";
 import Logo from "../components/Logo.jsx";
+import { formatTelefon } from "../utils/telefon.js";
 
 const ERROR_MESSAGES = {
   "Invalid email or password": "E-posta veya şifre hatalı.",
@@ -13,16 +14,6 @@ const ERROR_MESSAGES = {
 };
 
 const EMPTY_FORM = { ad: "", soyad: "", email: "", telefon: "", sifre: "", sifreTekrar: "" };
-
-// "05321234567" -> "0532 123 45 67". Başta 0 yoksa eklenir, en fazla 11 hane alınır.
-function formatTelefon(value) {
-  let digits = value.replace(/\D/g, "");
-  if (digits && digits[0] !== "0") digits = "0" + digits;
-  digits = digits.slice(0, 11);
-  return [digits.slice(0, 4), digits.slice(4, 7), digits.slice(7, 9), digits.slice(9, 11)]
-    .filter(Boolean)
-    .join(" ");
-}
 
 function BrandPanel() {
   return (
