@@ -1,5 +1,5 @@
-from typing import Optional
 from pydantic import BaseModel, EmailStr, Field, field_validator
+from app.utils.telefon import TelefonAlani
 
 
 # Uzunluk sınırları kullanici tablosundaki VARCHAR boyutlarıyla aynıdır
@@ -7,7 +7,8 @@ class RegisterRequest(BaseModel):
     ad: str = Field(min_length=1, max_length=50)
     soyad: str = Field(min_length=1, max_length=50)
     email: EmailStr = Field(max_length=100)
-    telefon: Optional[str] = Field(default=None, max_length=20)
+    # 0 ile başlayan 11 hane rakam veya boş (NULL); hatalıysa 422
+    telefon: TelefonAlani = None
     sifre: str = Field(min_length=8)
 
     @field_validator("sifre")
