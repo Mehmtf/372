@@ -6,9 +6,10 @@ import Mesaj from "../../components/Mesaj.jsx";
 import { isletmeAPI } from "../../api/katalog.js";
 import { getIlIlce } from "../../api/konum.js";
 import { formatTelefon } from "../../utils/telefon.js";
+import { paraFormda, paraGecerliMi, paraGonder, paraGoster } from "../../utils/para.js";
 import {
   AlanEtiketi, BosDurum, DurumRozeti, TUR_ETIKET, baslikHucresiProps, bulunamadiMi, hataMesaji, inputProps,
-  mobildeGizle, paraFormda, paraGecerliMi, paraGonder, paraGoster, tabloKabiProps,
+  mobildeGizle, tabloKabiProps,
 } from "./ortak.jsx";
 
 // Admin katalog > İşletmeler (rapor 5.3). Pasif işletmeler de listelenir; tekrar aktif yapılabilir.

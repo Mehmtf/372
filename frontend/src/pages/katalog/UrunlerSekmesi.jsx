@@ -4,9 +4,10 @@ import {
 } from "@chakra-ui/react";
 import Mesaj from "../../components/Mesaj.jsx";
 import { isletmeAPI, kategoriAPI, urunAPI } from "../../api/katalog.js";
+import { paraFormda, paraGecerliMi, paraGonder, paraGoster } from "../../utils/para.js";
 import {
   AlanEtiketi, BosDurum, DurumRozeti, TUR_ETIKET, baslikHucresiProps, bulunamadiMi, hataMesaji, inputProps,
-  mobildeGizle, mobildeGoster, paraFormda, paraGecerliMi, paraGonder, paraGoster, tabloKabiProps,
+  mobildeGizle, mobildeGoster, tabloKabiProps,
 } from "./ortak.jsx";
 
 // Admin katalog > Ürünler. Ürünler her zaman bir işletme içinde listelenir.
