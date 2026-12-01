@@ -2,6 +2,7 @@ import { Routes, Route, Navigate } from "react-router-dom";
 import AuthPage from "./pages/AuthPage.jsx";
 import PlaceholderPage from "./pages/PlaceholderPage.jsx";
 import AdreslerimPage from "./pages/AdreslerimPage.jsx";
+import AdminKatalogPage from "./pages/AdminKatalogPage.jsx";
 import AppLayout from "./layouts/AppLayout.jsx";
 import { RequireAuth, RequireRole, GuestOnly, HomeRedirect } from "./auth/RouteGuards.jsx";
 
@@ -37,7 +38,7 @@ function App() {
           <Route element={<RequireRole roles={["ADMIN"]} />}>
             <Route path="/admin/siparisler" element={<PlaceholderPage title="Sipariş yönetimi" />} />
             <Route path="/admin/hesaplar" element={<PlaceholderPage title="Hesap yönetimi" />} />
-            <Route path="/admin/katalog" element={<PlaceholderPage title="Katalog" />} />
+            <Route path="/admin/katalog" element={<AdminKatalogPage />} />
             <Route path="/admin/kuponlar" element={<PlaceholderPage title="Kuponlar" />} />
             <Route path="/admin/raporlar" element={<PlaceholderPage title="Raporlar" />} />
           </Route>
