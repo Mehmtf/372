@@ -15,5 +15,9 @@ IL_ILCE: dict[str, list[str]] = json.loads(_DOSYA.read_text(encoding="utf-8"))
 _ILCE_KUMESI = {il: set(ilceler) for il, ilceler in IL_ILCE.items()}
 
 
+def il_gecerli_mi(il: str) -> bool:
+    return il in _ILCE_KUMESI
+
+
 def il_ilce_gecerli_mi(il: str, ilce: str) -> bool:
     return ilce in _ILCE_KUMESI.get(il, ())
