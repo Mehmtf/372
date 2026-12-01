@@ -65,7 +65,6 @@ class KategoriRequest(_Istek):
 class KategoriResponse(BaseModel):
     kategori_id: int
     ad: str
-    urun_sayisi: int
 
 
 # ---------------------------------------------------------------- Ürün

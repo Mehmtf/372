@@ -128,15 +128,8 @@ async def isletme_aktiflik(isletme_id: KimlikYolu, payload: AktiflikRequest, db:
 # Kategori tablosunda aktif_mi yok (rapor 3.6): kategori eklenir ve yeniden adlandırılır.
 # Ad harf büyüklüğünden bağımsız tekildir (uq_kategori_ad_kucuk, migration 002).
 
-# GROUP BY k.kategori_id yeterli: PK'ye göre gruplanınca k.ad da gruba bağımlıdır
-# (fonksiyonel bağımlılık), SELECT'te ayrıca gruplamadan kullanılabilir.
-KATEGORI_SEC = """
-    SELECT k.kategori_id, k.ad, COUNT(u.urun_id) AS urun_sayisi
-    FROM kategori k
-    LEFT JOIN urun u ON u.kategori_id = k.kategori_id
-"""
-KATEGORI_LISTE_SQL = text(KATEGORI_SEC + " GROUP BY k.kategori_id ORDER BY k.ad")
-KATEGORI_GETIR_SQL = text(KATEGORI_SEC + " WHERE k.kategori_id = :kategori_id GROUP BY k.kategori_id")
+KATEGORI_LISTE_SQL = text("SELECT kategori_id, ad FROM kategori ORDER BY ad")
+KATEGORI_GETIR_SQL = text("SELECT kategori_id, ad FROM kategori WHERE kategori_id = :kategori_id")
 
 
 async def _kategori_getir(db: AsyncSession, kategori_id: int):

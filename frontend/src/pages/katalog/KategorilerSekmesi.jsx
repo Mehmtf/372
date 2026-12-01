@@ -134,7 +134,6 @@ export default function KategorilerSekmesi() {
               <Table.Header>
                 <Table.Row>
                   <Table.ColumnHeader {...baslikHucresiProps}>Kategori</Table.ColumnHeader>
-                  <Table.ColumnHeader {...baslikHucresiProps} textAlign="end">Ürün</Table.ColumnHeader>
                   <Table.ColumnHeader {...baslikHucresiProps} />
                 </Table.Row>
               </Table.Header>
@@ -142,7 +141,7 @@ export default function KategorilerSekmesi() {
                 {kategoriler.map((k) => (
                   <Table.Row key={k.kategori_id} data-kategori-id={k.kategori_id}>
                     {duzenlenenId === k.kategori_id ? (
-                      <Table.Cell colSpan={3}>
+                      <Table.Cell colSpan={2}>
                         <AdDuzenle
                           kategori={k}
                           onSaved={handleSaved}
@@ -153,7 +152,6 @@ export default function KategorilerSekmesi() {
                     ) : (
                       <>
                         <Table.Cell fontWeight={600} color="gray.900">{k.ad}</Table.Cell>
-                        <Table.Cell color="gray.700" textAlign="end">{k.urun_sayisi}</Table.Cell>
                         <Table.Cell textAlign="end">
                           <Button
                             size="xs"
