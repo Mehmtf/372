@@ -1,16 +1,19 @@
 import { useEffect } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
-import { Box, Button, Flex, Text } from "@chakra-ui/react";
+import { Badge, Box, Button, Flex, Text } from "@chakra-ui/react";
 import Logo from "../components/Logo.jsx";
 import { getSession, clearSession } from "../auth/session.js";
 import { setUnauthorizedHandler } from "../api/client.js";
 import { MENUS, homePath } from "../navigation.js";
+import { sepetAdedi, useSepet } from "../sepet/sepet.js";
 
 // Giriş yapmış kullanıcıların tüm sayfalarını saran ortak düzen: üst menü + sayfa içeriği
 export default function AppLayout() {
   const navigate = useNavigate();
   const session = getSession();
   const menu = MENUS[session.rol];
+  // "Sepetim" menüsünde sepetteki toplam adet (sepet değişince kendiliğinden güncellenir)
+  const sepetAdet = sepetAdedi(useSepet());
 
   // Herhangi bir API isteği 401 alırsa (client.js oturumu siler) login'e gidilir.
   // Neden de birlikte gönderilir ki login sayfası uygun mesajı göstersin.
@@ -67,7 +70,23 @@ export default function AppLayout() {
                 _hover={{ bg: "brand.50", color: "brand.900" }}
                 css={{ "&[aria-current=page]": { bg: "brand.100", color: "brand.900" } }}
               >
-                <NavLink to={item.path}>{item.label}</NavLink>
+                <NavLink to={item.path}>
+                  {item.label}
+                  {item.path === "/sepet" && sepetAdet > 0 && (
+                    <Badge
+                      id="sepet-sayac"
+                      ml={1.5}
+                      bg="brand.500"
+                      color="brand.950"
+                      borderRadius="full"
+                      px={1.5}
+                      fontWeight={700}
+                      aria-label={`sepette ${sepetAdet} ürün`}
+                    >
+                      {sepetAdet}
+                    </Badge>
+                  )}
+                </NavLink>
               </Box>
             ))}
           </Flex>

@@ -7,6 +7,16 @@ export function paraGoster(deger) {
   return TL.format(Number(deger));
 }
 
+// "135.50" -> 13550. Sepet toplamları tam sayı kuruşla hesaplanır: 0.1 + 0.2 gibi kayan nokta
+// hataları birikmesin. (Asıl tutarı sunucu hesaplar; bu yalnız ekranda göstermek içindir.)
+export function kurusa(deger) {
+  return Math.round(Number(deger) * 100);
+}
+
+export function kurusGoster(kurus) {
+  return TL.format(kurus / 100);
+}
+
 export function paraFormda(deger) {
   return String(deger).replace(".", ",");
 }

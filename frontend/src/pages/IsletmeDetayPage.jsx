@@ -1,14 +1,18 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { Badge, Box, Flex, Heading, SimpleGrid, Spinner, Stack, Text } from "@chakra-ui/react";
+import {
+  Badge, Box, Button, Dialog, Flex, Heading, Portal, SimpleGrid, Spinner, Stack, Text,
+} from "@chakra-ui/react";
 import Mesaj from "../components/Mesaj.jsx";
+import AdetSecici from "../components/AdetSecici.jsx";
 import { PuanBilgisi, TurRozeti } from "../components/IsletmeRozetleri.jsx";
 import { isletmelerAPI } from "../api/isletmeler.js";
+import { adetAyarla, sepeteEkle, sepetiYenidenBaslat, useSepet } from "../sepet/sepet.js";
 import { paraGoster } from "../utils/para.js";
 import { formatTelefon } from "../utils/telefon.js";
 
 // Müşteri: İşletme detayı ve ürünleri (rapor 5.2). Yalnız aktif ürünler gelir; stoğu biten
-// ürün "Tükendi" olarak gösterilir.
+// ürün "Tükendi" olarak gösterilir. Ürünler sepete buradan eklenir (sepet tek işletmeli).
 
 // Türkçe alfabe sırası. Veritabanındaki ORDER BY, sunucunun collation ayarına bağlıdır
 // (ör. C sıralamasında "İçecek", "Pizza"dan sonra gelir); burada sunucudan bağımsız sıralanır.
@@ -26,7 +30,7 @@ function kategorilereAyir(urunler) {
     .map(([kategori, liste]) => [kategori, liste.sort((a, b) => TR.compare(a.ad, b.ad))]);
 }
 
-function UrunKarti({ urun }) {
+function UrunKarti({ urun, sepettekiAdet, onEkle }) {
   const tukendi = urun.stok === 0;
   return (
     <Flex
@@ -50,8 +54,57 @@ function UrunKarti({ urun }) {
           <Text fontSize="xs" color="brand.700" fontWeight={600} mt={1}>Son {urun.stok} adet</Text>
         ) : null}
       </Box>
-      <Text fontWeight={700} color="gray.900" whiteSpace="nowrap">{paraGoster(urun.fiyat)}</Text>
+      <Flex align="center" gap={3} flexShrink={0}>
+        <Text fontWeight={700} color="gray.900" whiteSpace="nowrap">{paraGoster(urun.fiyat)}</Text>
+        {!tukendi && (sepettekiAdet > 0 ? (
+          <AdetSecici
+            adet={sepettekiAdet}
+            max={urun.stok}
+            ad={urun.ad}
+            onChange={(adet) => adetAyarla(urun.urun_id, adet)}
+          />
+        ) : (
+          <Button size="sm" borderRadius="full" fontWeight={700} _hover={{ bg: "brand.600" }} onClick={() => onEkle(urun)}>
+            Ekle
+          </Button>
+        ))}
+      </Flex>
     </Flex>
+  );
+}
+
+// Sepette başka işletmenin ürünü varken ekleme yapılınca sorulur (bir siparişte tek işletme)
+function SepetCatismasi({ catisma, onVazgec, onOnayla }) {
+  return (
+    <Dialog.Root
+      open={Boolean(catisma)}
+      onOpenChange={(e) => { if (!e.open) onVazgec(); }}
+      role="alertdialog"
+      placement="center"
+    >
+      <Portal>
+        <Dialog.Backdrop />
+        <Dialog.Positioner>
+          <Dialog.Content mx={4} colorPalette="brand" bg="white" color="gray.900" id="sepet-catisma">
+            <Dialog.Header>
+              <Dialog.Title fontWeight={700}>Sepetin boşaltılsın mı?</Dialog.Title>
+            </Dialog.Header>
+            <Dialog.Body>
+              <Text color="gray.700">
+                Sepetinde <b>{catisma?.mevcutIsletme}</b> ürünleri var. Bir siparişte yalnız tek işletmeden
+                ürün olabilir. Sepetini boşaltıp <b>{catisma?.urun.ad}</b> ekleyelim mi?
+              </Text>
+            </Dialog.Body>
+            <Dialog.Footer>
+              <Button variant="outline" onClick={onVazgec}>Vazgeç</Button>
+              <Button id="sepet-catisma-onayla" fontWeight={700} _hover={{ bg: "brand.600" }} onClick={onOnayla}>
+                Sepeti boşalt ve ekle
+              </Button>
+            </Dialog.Footer>
+          </Dialog.Content>
+        </Dialog.Positioner>
+      </Portal>
+    </Dialog.Root>
   );
 }
 
@@ -61,6 +114,18 @@ export default function IsletmeDetayPage() {
   const geri = `/isletmeler${location.state?.geri ?? ""}`;
   const [isletme, setIsletme] = useState(null);
   const [error, setError] = useState("");
+  const sepet = useSepet();
+  const [catisma, setCatisma] = useState(null); // { urun, mevcutIsletme }
+
+  // Yalnız bu işletmenin sepeti için adet gösterilir
+  const sepettekiAdet = (urunId) => (sepet?.isletme_id === isletme?.isletme_id
+    ? sepet.kalemler.find((k) => k.urun_id === urunId)?.adet ?? 0
+    : 0);
+
+  const ekle = (urun) => {
+    const sonuc = sepeteEkle(isletme, urun);
+    if (sonuc.catisma) setCatisma({ urun, mevcutIsletme: sonuc.mevcutIsletme });
+  };
 
   useEffect(() => {
     setIsletme(null);
@@ -120,13 +185,24 @@ export default function IsletmeDetayPage() {
               <Box as="section" key={kategori} aria-label={kategori}>
                 <Heading as="h2" fontSize="lg" fontWeight={700} color="gray.900" mb={3}>{kategori}</Heading>
                 <SimpleGrid columns={{ base: 1, md: 2 }} gap={3}>
-                  {urunler.map((u) => <UrunKarti key={u.urun_id} urun={u} />)}
+                  {urunler.map((u) => (
+                    <UrunKarti key={u.urun_id} urun={u} sepettekiAdet={sepettekiAdet(u.urun_id)} onEkle={ekle} />
+                  ))}
                 </SimpleGrid>
               </Box>
             ))
           )}
         </Stack>
       )}
+
+      <SepetCatismasi
+        catisma={catisma}
+        onVazgec={() => setCatisma(null)}
+        onOnayla={() => {
+          sepetiYenidenBaslat(isletme, catisma.urun);
+          setCatisma(null);
+        }}
+      />
     </Box>
   );
 }
