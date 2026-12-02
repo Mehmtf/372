@@ -1,6 +1,7 @@
+from datetime import datetime
 from decimal import Decimal
 from typing import Literal, Optional
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 from app.schemas.katalog import Kimlik
 
 # Müşteri: Siparişi onayla (rapor 5.2, 6.1). musteri_id istekte yoktur: token'dan gelir.
@@ -38,3 +39,52 @@ class KuponOnizleme(BaseModel):
     kod: str
     indirim_orani: Decimal
     indirim_tutari: Decimal
+
+
+class SiparisOzetResponse(SiparisOlusturResponse):
+    isletme_id: int
+    isletme_adi: str
+    durum: str
+    olusturma_zamani: datetime
+    teslim_zamani: datetime | None
+
+    @computed_field
+    @property
+    def iptal_edilebilir(self) -> bool:
+        return self.durum in ("HAZIRLANIYOR", "HAZIR")
+
+
+class SiparisListesiResponse(BaseModel):
+    siparisler: list[SiparisOzetResponse]
+    sonraki_offset: int | None
+
+
+class SiparisAdresResponse(BaseModel):
+    adres_id: int
+    baslik: str | None
+    il: str
+    ilce: str
+    mahalle: str | None
+    acik_adres: str
+
+
+class SiparisKalemiResponse(BaseModel):
+    urun_id: int
+    ad: str
+    adet: int
+    birim_fiyat: Decimal
+    ara_toplam: Decimal
+
+
+class SiparisDurumLogResponse(BaseModel):
+    log_id: int
+    eski_durum: str | None
+    yeni_durum: str
+    degisim_zamani: datetime
+
+
+class SiparisDetayResponse(SiparisOzetResponse):
+    adres: SiparisAdresResponse
+    kalemler: list[SiparisKalemiResponse]
+    durum_gecmisi: list[SiparisDurumLogResponse]
+    odeme_zamani: datetime | None
