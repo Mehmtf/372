@@ -18,6 +18,7 @@ _HTTP_KODU = {
     "SEPET_BOS": status.HTTP_422_UNPROCESSABLE_ENTITY,
     "KALEM_GECERSIZ": status.HTTP_422_UNPROCESSABLE_ENTITY,
     "SIPARIS_BULUNAMADI": status.HTTP_404_NOT_FOUND,
+    "KURYE_HESAP_GECERSIZ": status.HTTP_401_UNAUTHORIZED,
 }
 
 
@@ -34,4 +35,6 @@ def is_kurali_hatasi(e: DBAPIError) -> HTTPException | None:
             detay = json.loads(asil.detail, parse_float=str)
         except ValueError:
             pass
-    return HTTPException(status_code=_HTTP_KODU.get(kod, status.HTTP_409_CONFLICT), detail={"kod": kod, **detay})
+    http_kodu = _HTTP_KODU.get(kod, status.HTTP_409_CONFLICT)
+    basliklar = {"WWW-Authenticate": "Bearer"} if http_kodu == status.HTTP_401_UNAUTHORIZED else None
+    return HTTPException(status_code=http_kodu, detail={"kod": kod, **detay}, headers=basliklar)
