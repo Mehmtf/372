@@ -11,9 +11,8 @@
 --        yükleme süresince şu komutla devre dışı bırakılmalıdır:
 --          ALTER TABLE siparis DISABLE TRIGGER USER;  (ve ilgili tablolar)
 --        Yükleme sonrası ENABLE TRIGGER USER ile açılır.
--- Not 3: Sipariş oluşturma işlevi (siparis_olustur, bölüm 4.3) eklendi. Satır düzeyi
---        güvenlik (RLS), durum geçişi tetikleyicisi ve iptal/teslim işlevleri uyarlama
---        aşamasında eklenecektir.
+-- Not 3: Sipariş oluşturma ve iptal işlevleri bölüm 4.3-4.4'te tanımlıdır.
+--        Satır düzeyi güvenlik (RLS) ve durum geçişi tetikleyicisi uyarlama aşamasında eklenecektir.
 -- =====================================================================
 
 DROP VIEW  IF EXISTS v_siparis_ozet, v_isletme_ciro, v_isletme_puan CASCADE;
@@ -23,6 +22,7 @@ DROP TABLE IF EXISTS siparis_durum_log, yorum, odeme, siparis_kalemi, siparis,
 DROP FUNCTION IF EXISTS trg_isa_kontrol(), trg_siparis_butunluk(), chk_isa(INT), chk_siparis(INT),
                         trg_adres_koru(), trg_urun_koru(),
                         siparis_olustur(INT, INT, INT, JSONB, VARCHAR, VARCHAR),
+                        siparis_iptal(INT, INT),
                         kupon_dogrula(VARCHAR, NUMERIC) CASCADE;
 DROP PROCEDURE IF EXISTS siparis_durum_guncelle(INT, VARCHAR);
 
@@ -287,8 +287,8 @@ GROUP BY i.isletme_id, i.ad;
 -- 4. SİPARİŞ DURUM GEÇİŞİ (saklı prosedür)
 -- İzin verilen geçişler: HAZIRLANIYOR→HAZIR, HAZIR→YOLDA, YOLDA→TESLIM_EDILDI,
 -- HAZIRLANIYOR/HAZIR→IPTAL. TESLIM_EDILDI ve IPTAL son durumlardır.
--- Stok/kupon iadesi, ödeme ve sadakat puanı işlemleri uyarlama aşamasındaki
--- iptal ve teslim işlevlerinde yapılacaktır.
+-- İptalde stok/kupon iadesi ve ödeme durumunu siparis_iptal yönetir.
+-- Teslimatta ödeme ve sadakat puanı işlemleri uyarlama aşamasında eklenecektir.
 -- Çağrı: CALL siparis_durum_guncelle(1, 'HAZIR');
 -- =====================================================================
 
@@ -513,6 +513,126 @@ BEGIN
 END;
 $$;
 
+-- ---------------------------------------------------------------------
+-- 4.4 siparis_iptal: rapor 6.2 müşteri sipariş iptali. COMMIT'i çağıran yapar.
+-- Kilit sırası: sipariş -> varsa kurye -> ürünler (urun_id artan) -> kupon -> ödeme.
+-- Sipariş kilidi tekrar isteklerinde stok, kupon ve durum logunun bir kez işlenmesini sağlar.
+-- Hata anahtarları P0001 ile döner. Varsa ayrıntı DETAIL alanında JSON'dur.
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION siparis_iptal(p_siparis_id INT, p_musteri_id INT)
+RETURNS INT
+LANGUAGE plpgsql
+SECURITY INVOKER
+AS $$
+DECLARE
+    v_siparis siparis%ROWTYPE;
+    k RECORD;
+    v_stok INT;
+    v_kalan_hak INT;
+BEGIN
+    SELECT s.* INTO v_siparis
+      FROM siparis s
+     WHERE s.siparis_id = p_siparis_id AND s.musteri_id = p_musteri_id
+       FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'SIPARIS_BULUNAMADI';
+    END IF;
+    IF v_siparis.durum = 'IPTAL' THEN
+        RETURN v_siparis.siparis_id;
+    END IF;
+    IF v_siparis.durum NOT IN ('HAZIRLANIYOR', 'HAZIR') THEN
+        RAISE EXCEPTION 'SIPARIS_IPTAL_EDILEMEZ'
+            USING DETAIL = json_build_object('durum', v_siparis.durum)::text;
+    END IF;
+
+    IF v_siparis.kurye_id IS NOT NULL THEN
+        PERFORM 1 FROM kurye WHERE kullanici_id = v_siparis.kurye_id FOR UPDATE;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'SIPARIS_IPTAL_VERI_EKSIK'
+                USING DETAIL = json_build_object('kayit', 'kurye')::text;
+        END IF;
+    END IF;
+
+    FOR k IN
+        SELECT sk.urun_id, sk.adet
+          FROM siparis_kalemi sk
+         WHERE sk.siparis_id = v_siparis.siparis_id
+         ORDER BY sk.urun_id
+           FOR SHARE
+    LOOP
+        SELECT u.stok INTO v_stok
+          FROM urun u
+         WHERE u.urun_id = k.urun_id AND u.isletme_id = v_siparis.isletme_id
+           FOR UPDATE;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'SIPARIS_IPTAL_VERI_EKSIK'
+                USING DETAIL = json_build_object('kayit', 'urun', 'urun_id', k.urun_id)::text;
+        END IF;
+        IF v_stok::bigint + k.adet > 2147483647 THEN
+            RAISE EXCEPTION 'SIPARIS_IPTAL_STOK_ASIMI'
+                USING DETAIL = json_build_object('urun_id', k.urun_id)::text;
+        END IF;
+    END LOOP;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'SIPARIS_IPTAL_VERI_EKSIK'
+            USING DETAIL = json_build_object('kayit', 'siparis_kalemi')::text;
+    END IF;
+
+    IF v_siparis.kupon_id IS NOT NULL THEN
+        SELECT kullanim_limiti INTO v_kalan_hak
+          FROM kupon
+         WHERE kupon_id = v_siparis.kupon_id
+           FOR UPDATE;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'SIPARIS_IPTAL_VERI_EKSIK'
+                USING DETAIL = json_build_object('kayit', 'kupon')::text;
+        END IF;
+        IF v_kalan_hak = 2147483647 THEN
+            RAISE EXCEPTION 'SIPARIS_IPTAL_KUPON_ASIMI';
+        END IF;
+    END IF;
+
+    PERFORM 1 FROM odeme WHERE siparis_id = v_siparis.siparis_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'SIPARIS_IPTAL_VERI_EKSIK'
+            USING DETAIL = json_build_object('kayit', 'odeme')::text;
+    END IF;
+
+    CALL siparis_durum_guncelle(v_siparis.siparis_id, 'IPTAL');
+    UPDATE urun u
+       SET stok = u.stok + sk.adet
+      FROM siparis_kalemi sk
+     WHERE sk.siparis_id = v_siparis.siparis_id AND sk.urun_id = u.urun_id;
+    IF v_siparis.kupon_id IS NOT NULL THEN
+        UPDATE kupon
+           SET kullanim_limiti = kullanim_limiti + 1
+         WHERE kupon_id = v_siparis.kupon_id;
+    END IF;
+
+    UPDATE odeme
+       SET durum = CASE WHEN durum = 'BASARILI' THEN 'IADE' ELSE 'BASARISIZ' END,
+           odeme_zamani = CASE WHEN durum = 'BASARILI' THEN odeme_zamani ELSE NULL END
+     WHERE siparis_id = v_siparis.siparis_id AND durum IN ('BASARILI', 'BEKLIYOR');
+
+    -- Kurye ataması geçmişte kalır. Başka bir teslimat varsa çalışma durumu değişmez.
+    IF v_siparis.kurye_id IS NOT NULL THEN
+        UPDATE kurye kr
+           SET calisma_durumu = 'MUSAIT'
+         WHERE kr.kullanici_id = v_siparis.kurye_id AND kr.calisma_durumu = 'MESGUL'
+           AND EXISTS (
+               SELECT 1 FROM kullanici ku
+                WHERE ku.kullanici_id = kr.kullanici_id AND ku.rol = 'KURYE' AND ku.aktif_mi
+           )
+           AND NOT EXISTS (
+               SELECT 1 FROM siparis s
+                WHERE s.kurye_id = kr.kullanici_id AND s.durum IN ('HAZIR', 'YOLDA')
+           );
+    END IF;
+
+    RETURN v_siparis.siparis_id;
+END;
+$$;
+
 -- =====================================================================
 -- 5. TABLOLAR ARASI KURALLAR: TETİKLEYİCİLER
 --    5.1-5.2 ertelenmiş kısıt tetikleyicileri (COMMIT anında), 5.3-5.4 anlık BEFORE tetikleyiciler
@@ -694,15 +814,18 @@ REVOKE ALL ON PROCEDURE siparis_durum_guncelle(INT, VARCHAR) FROM PUBLIC;
 -- anon/authenticated rollerine kendi REST API'si üzerinden açabilir; o roller varsa onlardan
 -- da geri alınır (yerel PostgreSQL'de bu roller yoktur).
 REVOKE ALL ON FUNCTION siparis_olustur(INT, INT, INT, JSONB, VARCHAR, VARCHAR) FROM PUBLIC;
+REVOKE ALL ON FUNCTION siparis_iptal(INT, INT) FROM PUBLIC;
 REVOKE ALL ON FUNCTION kupon_dogrula(VARCHAR, NUMERIC) FROM PUBLIC;
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
         REVOKE ALL ON FUNCTION siparis_olustur(INT, INT, INT, JSONB, VARCHAR, VARCHAR) FROM anon;
+        REVOKE ALL ON FUNCTION siparis_iptal(INT, INT) FROM anon;
         REVOKE ALL ON FUNCTION kupon_dogrula(VARCHAR, NUMERIC) FROM anon;
     END IF;
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
         REVOKE ALL ON FUNCTION siparis_olustur(INT, INT, INT, JSONB, VARCHAR, VARCHAR) FROM authenticated;
+        REVOKE ALL ON FUNCTION siparis_iptal(INT, INT) FROM authenticated;
         REVOKE ALL ON FUNCTION kupon_dogrula(VARCHAR, NUMERIC) FROM authenticated;
     END IF;
 END
@@ -729,6 +852,7 @@ GRANT USAGE ON SEQUENCE adres_adres_id_seq, yorum_yorum_id_seq TO hs_musteri;
 -- güncellenemez). Not: fonksiyonlar şimdilik SECURITY INVOKER; hs_musteri'nin urun/kupon UPDATE
 -- yetkisi olmadığından bu rolle çalışmaları için RLS/rol adımında SECURITY DEFINER yapılacak.
 GRANT EXECUTE ON FUNCTION siparis_olustur(INT, INT, INT, JSONB, VARCHAR, VARCHAR) TO hs_musteri;
+GRANT EXECUTE ON FUNCTION siparis_iptal(INT, INT) TO hs_musteri;
 GRANT EXECUTE ON FUNCTION kupon_dogrula(VARCHAR, NUMERIC) TO hs_musteri;
 
 -- KURYE: katalog ve sipariş içeriğini okuma, kendi çalışma durumunu güncelleme
