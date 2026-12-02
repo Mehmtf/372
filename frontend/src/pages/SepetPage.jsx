@@ -87,6 +87,7 @@ function SiparisAlindi({ sonuc }) {
           </Text>
         </Stack>
         <Flex gap={3} justify="center" wrap="wrap">
+          <Button asChild variant="outline"><Link to={"/siparislerim/" + sonuc.siparis_id}>Sipariş ayrıntıları</Link></Button>
           <Button asChild variant="outline"><Link to="/siparislerim">Siparişlerim</Link></Button>
           <Button asChild fontWeight={700} _hover={{ bg: "brand.600" }}><Link to="/isletmeler">Alışverişe devam</Link></Button>
         </Flex>

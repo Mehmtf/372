@@ -6,6 +6,8 @@ import AdminKatalogPage from "./pages/AdminKatalogPage.jsx";
 import IsletmelerPage from "./pages/IsletmelerPage.jsx";
 import IsletmeDetayPage from "./pages/IsletmeDetayPage.jsx";
 import SepetPage from "./pages/SepetPage.jsx";
+import SiparislerimPage from "./pages/SiparislerimPage.jsx";
+import SiparisDetayPage from "./pages/SiparisDetayPage.jsx";
 import AppLayout from "./layouts/AppLayout.jsx";
 import { RequireAuth, RequireRole, GuestOnly, HomeRedirect } from "./auth/RouteGuards.jsx";
 
@@ -27,7 +29,8 @@ function App() {
             <Route path="/isletmeler" element={<IsletmelerPage />} />
             <Route path="/isletmeler/:isletmeId" element={<IsletmeDetayPage />} />
             <Route path="/sepet" element={<SepetPage />} />
-            <Route path="/siparislerim" element={<PlaceholderPage title="Siparişlerim" />} />
+            <Route path="/siparislerim" element={<SiparislerimPage />} />
+            <Route path="/siparislerim/:siparisId" element={<SiparisDetayPage />} />
             <Route path="/adreslerim" element={<AdreslerimPage />} />
             <Route path="/profilim" element={<PlaceholderPage title="Profilim" />} />
           </Route>
