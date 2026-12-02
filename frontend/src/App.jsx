@@ -8,6 +8,10 @@ import IsletmeDetayPage from "./pages/IsletmeDetayPage.jsx";
 import SepetPage from "./pages/SepetPage.jsx";
 import SiparislerimPage from "./pages/SiparislerimPage.jsx";
 import SiparisDetayPage from "./pages/SiparisDetayPage.jsx";
+import KuryeHazirPage from "./pages/kurye/KuryeHazirPage.jsx";
+import KuryeAktifPage from "./pages/kurye/KuryeAktifPage.jsx";
+import KuryeGecmisPage from "./pages/kurye/KuryeGecmisPage.jsx";
+import KuryeDurumPage from "./pages/kurye/KuryeDurumPage.jsx";
 import AppLayout from "./layouts/AppLayout.jsx";
 import { RequireAuth, RequireRole, GuestOnly, HomeRedirect } from "./auth/RouteGuards.jsx";
 
@@ -36,10 +40,10 @@ function App() {
           </Route>
 
           <Route element={<RequireRole roles={["KURYE"]} />}>
-            <Route path="/kurye/hazir" element={<PlaceholderPage title="Hazır siparişler" />} />
-            <Route path="/kurye/aktif" element={<PlaceholderPage title="Aktif teslimat" />} />
-            <Route path="/kurye/gecmis" element={<PlaceholderPage title="Teslimat geçmişi" />} />
-            <Route path="/kurye/durum" element={<PlaceholderPage title="Çalışma durumu" />} />
+            <Route path="/kurye/hazir" element={<KuryeHazirPage />} />
+            <Route path="/kurye/aktif" element={<KuryeAktifPage />} />
+            <Route path="/kurye/gecmis" element={<KuryeGecmisPage />} />
+            <Route path="/kurye/durum" element={<KuryeDurumPage />} />
           </Route>
 
           <Route element={<RequireRole roles={["ADMIN"]} />}>
