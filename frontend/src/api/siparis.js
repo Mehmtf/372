@@ -8,6 +8,8 @@ export const siparisAPI = {
   listele: (offset, signal) => api.get("/siparisler", { params: { limit: 20, offset }, signal }),
   detay: (id, signal) => api.get("/siparisler/" + encodeURIComponent(id), { signal }),
   iptalEt: (id) => api.post("/siparisler/" + encodeURIComponent(id) + "/iptal"),
+  // Teslim edilmiş siparişe yorum ekler; varsa günceller. { puan: 1-5, metin?: string }
+  degerlendir: (id, data) => api.put("/siparisler/" + encodeURIComponent(id) + "/yorum", data),
 };
 
 export const kuponAPI = {

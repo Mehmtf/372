@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Box, Button, Flex, Grid, Heading, Spinner, Stack, Text } from "@chakra-ui/react";
+import { Box, Button, Field, Flex, Grid, Heading, Spinner, Stack, Text, Textarea } from "@chakra-ui/react";
 import { siparisAPI } from "../api/siparis.js";
 import Mesaj from "../components/Mesaj.jsx";
 import { DurumRozeti, OdemeBilgisi, SiparisKarti, SiparisTarihi, durumEtiketi } from "../components/SiparisBilgileri.jsx";
@@ -78,6 +78,88 @@ function SiparisIcerigi({ siparis }) {
         </Bolum>
       </Stack>
     </Grid>
+  );
+}
+
+const YORUM_HATALARI = {
+  YORUM_TESLIM_EDILMEMIS: "Yalnız teslim edilmiş sipariş değerlendirilebilir.",
+  SIPARIS_BULUNAMADI: "Sipariş bulunamadı.",
+};
+
+// Değerlendirme (rapor 3.8, 5.2): teslim edilmiş siparişe bir kez 1-5 puan ve isteğe bağlı metin;
+// sonradan güncellenebilir. Puan işletmenin hizmetini değerlendirir (kurye puanı değildir).
+function Degerlendirme({ siparis, onKaydedildi }) {
+  const { yorum } = siparis;
+  const [duzenleniyor, setDuzenleniyor] = useState(!yorum);
+  const [puan, setPuan] = useState(yorum?.puan ?? 0);
+  const [metin, setMetin] = useState(yorum?.metin ?? "");
+  const [hata, setHata] = useState("");
+  const [kaydediliyor, setKaydediliyor] = useState(false);
+
+  async function kaydet(e) {
+    e.preventDefault();
+    if (puan < 1) return setHata("1 ile 5 arasında bir puan seç.");
+    setHata("");
+    setKaydediliyor(true);
+    try {
+      const { data } = await siparisAPI.degerlendir(siparis.siparis_id, { puan, metin: metin.trim() || null });
+      onKaydedildi(data, yorum ? "Değerlendirmen güncellendi." : "Değerlendirmen kaydedildi. Teşekkürler!");
+      setDuzenleniyor(false);
+    } catch (error) {
+      const kod = error.response?.data?.detail?.kod;
+      setHata(Object.hasOwn(YORUM_HATALARI, kod) ? YORUM_HATALARI[kod]
+        : error.response?.status === 422 ? "Puan 1-5 arasında, yorum en fazla 1000 karakter olmalı."
+        : "Değerlendirme kaydedilemedi. Lütfen tekrar dene.");
+    } finally {
+      setKaydediliyor(false);
+    }
+  }
+
+  if (!duzenleniyor) {
+    return (
+      <Bolum baslik="Değerlendirmen">
+        <Text fontSize="xl" color="brand.600" aria-label={yorum.puan + " / 5 puan"}>
+          {"★".repeat(yorum.puan)}<Text as="span" color="gray.300">{"★".repeat(5 - yorum.puan)}</Text>
+        </Text>
+        {yorum.metin && <Text color="gray.700" whiteSpace="pre-wrap" overflowWrap="anywhere">{yorum.metin}</Text>}
+        <Flex justify="space-between" align="center" gap={2} wrap="wrap">
+          <SiparisTarihi zaman={yorum.tarih} />
+          <Button size="sm" variant="outline" onClick={() => setDuzenleniyor(true)}>Düzenle</Button>
+        </Flex>
+      </Bolum>
+    );
+  }
+
+  return (
+    <Bolum baslik={yorum ? "Değerlendirmeni düzenle" : "Siparişi değerlendir"}>
+      <Stack as="form" gap={3} onSubmit={kaydet}>
+        <Text fontSize="sm" color="gray.600">Puanın {siparis.isletme_adi} işletmesinin puanına katılır.</Text>
+        <Flex role="radiogroup" aria-label="Puan" gap={1}>
+          {[1, 2, 3, 4, 5].map((n) => (
+            <Button key={n} type="button" variant="ghost" size="sm" px={1} fontSize="2xl" lineHeight={1}
+              role="radio" aria-checked={puan === n} aria-label={n + " puan"}
+              color={n <= puan ? "brand.500" : "gray.300"} _hover={{ color: "brand.400" }}
+              onClick={() => setPuan(n)}>
+              ★
+            </Button>
+          ))}
+        </Flex>
+        <Field.Root>
+          <Field.Label color="gray.700" fontWeight={600}>
+            Yorum <Text as="span" color="gray.500" fontWeight={400}>(isteğe bağlı)</Text>
+          </Field.Label>
+          <Textarea value={metin} onChange={(e) => setMetin(e.target.value)} maxLength={1000} rows={3}
+            bg="white" borderColor="gray.300" placeholder="Siparişin nasıldı?" />
+          <Field.HelperText>{metin.length} / 1000</Field.HelperText>
+        </Field.Root>
+        {hata && <Mesaj tip="hata">{hata}</Mesaj>}
+        <Flex gap={3} justify="end" wrap="wrap">
+          {yorum && <Button variant="outline" size="sm" disabled={kaydediliyor}
+            onClick={() => { setPuan(yorum.puan); setMetin(yorum.metin ?? ""); setHata(""); setDuzenleniyor(false); }}>Vazgeç</Button>}
+          <Button type="submit" size="sm" loading={kaydediliyor} fontWeight={700}>Kaydet</Button>
+        </Flex>
+      </Stack>
+    </Bolum>
   );
 }
 
@@ -190,6 +272,10 @@ function SiparisDetayi({ siparisId }) {
             </Flex>
           </SiparisKarti>
           {onay && <IptalOnayi siparisId={siparis.siparis_id} islemde={iptalEdiliyor} onCancel={iptaldenVazgec} onConfirm={iptalEt} />}
+          {siparis.degerlendirilebilir && (
+            <Degerlendirme siparis={siparis}
+              onKaydedildi={(data, metin) => { setSonuc({ deneme, siparis: data }); setBildirim({ metin }); }} />
+          )}
           <SiparisIcerigi siparis={siparis} />
         </>
       )}
