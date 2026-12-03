@@ -20,7 +20,7 @@ DROP TABLE IF EXISTS siparis_durum_log, yorum, odeme, siparis_kalemi, siparis,
                      kupon, urun, kategori, isletme, adres,
                      admin, kurye, musteri, kullanici CASCADE;
 DROP FUNCTION IF EXISTS trg_isa_kontrol(), trg_siparis_butunluk(), chk_isa(INT), chk_siparis(INT),
-                        trg_adres_koru(), trg_urun_koru(),
+                        trg_adres_koru(), trg_urun_koru(), trg_yorum_koru(),
                         siparis_olustur(INT, INT, INT, JSONB, VARCHAR, VARCHAR),
                         siparis_iptal(INT, INT),
                         kurye_siparis_ustlen(INT, INT), kurye_teslimata_basla(INT, INT),
@@ -943,7 +943,7 @@ $$;
 
 -- =====================================================================
 -- 5. TABLOLAR ARASI KURALLAR: TETİKLEYİCİLER
---    5.1-5.2 ertelenmiş kısıt tetikleyicileri (COMMIT anında), 5.3-5.4 anlık BEFORE tetikleyiciler
+--    5.1-5.2 ertelenmiş kısıt tetikleyicileri (COMMIT anında), 5.3-5.5 anlık BEFORE tetikleyiciler
 -- =====================================================================
 
 -- 5.1 Tam ve ayrık özelleştirme: her kullanıcı rolüne uyan tam bir alt sınıf kaydına sahip
@@ -1098,6 +1098,30 @@ CREATE TRIGGER trg_urun_koru BEFORE UPDATE ON urun
     FOR EACH ROW
     WHEN (NEW.isletme_id IS DISTINCT FROM OLD.isletme_id)
     EXECUTE FUNCTION trg_urun_koru();
+
+-- ---------------------------------------------------------------------
+-- 5.5 trg_yorum_koru: TESLIM_EDILDI son durum olduğu için kontrol sonrası sipariş durumu
+-- değişemez; ayrıca satır kilidi gerekmez. INSERT ... ON CONFLICT DO UPDATE'te önce BEFORE
+-- INSERT, çakışmada BEFORE UPDATE tetiklenir; ikisi de aynı kontrolü yapar.
+-- ---------------------------------------------------------------------
+CREATE FUNCTION trg_yorum_koru() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    v_durum VARCHAR(15);
+BEGIN
+    IF TG_OP = 'UPDATE' AND NEW.siparis_id IS DISTINCT FROM OLD.siparis_id THEN
+        RAISE EXCEPTION 'YORUM_SIPARISI_DEGISEMEZ';
+    END IF;
+    SELECT durum INTO v_durum FROM siparis WHERE siparis_id = NEW.siparis_id;
+    IF v_durum IS DISTINCT FROM 'TESLIM_EDILDI' THEN
+        RAISE EXCEPTION 'YORUM_TESLIM_EDILMEMIS'
+            USING DETAIL = json_build_object('durum', v_durum)::text;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_yorum_koru BEFORE INSERT OR UPDATE ON yorum
+    FOR EACH ROW EXECUTE FUNCTION trg_yorum_koru();
 
 -- =====================================================================
 -- 6. ROL BAZLI ERİŞİM (GRANT / REVOKE) - en az yetki ilkesi

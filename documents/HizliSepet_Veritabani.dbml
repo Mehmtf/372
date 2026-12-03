@@ -157,6 +157,8 @@ Table yorum {
   puan int [not null, note: 'CHECK 1-5']
   metin text
   tarih timestamp [not null, default: `now()`]
+
+  Note: 'Yorum yalnız TESLIM_EDILDI siparişe eklenir veya güncellenir; siparis_id sonradan değişmez (trg_yorum_koru). Sahiplik API katmanında denetlenir.'
 }
 
 Table siparis_durum_log {
