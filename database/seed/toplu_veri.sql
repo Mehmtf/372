@@ -367,6 +367,13 @@ FROM (
 WHERE x.r_sec < 0.3
 ORDER BY x.siparis_id;
 
+-- Planlayıcı istatistikleri burada, transaction'ın İÇİNDE toplanır. Toplanmazsa tablolar hâlâ
+-- "neredeyse boş" sanılır ve aşağıdaki güncelleme/doğrulama sorguları 250 bin satırlık tabloları
+-- iç içe döngüyle birleştiren planlar seçer (yerel denemede doğrulama bloğu 12 dakikada bitmedi).
+-- ANALYZE, VACUUM'dan farklı olarak transaction bloğunda çalışabilir.
+ANALYZE kullanici, musteri, kurye, adres, isletme, urun, kupon, siparis, siparis_kalemi, odeme,
+        siparis_durum_log, yorum;
+
 -- ---------------------------------------------------------------------
 -- 8. Türetilen alanlar: sadakat puanı (rapor 6.2), kurye çalışma durumu, kupon kalan hakkı
 -- ---------------------------------------------------------------------
