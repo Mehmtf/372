@@ -11,9 +11,12 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return bcrypt.checkpw(
-        plain_password.encode("utf-8"), hashed_password.encode("utf-8")
-    )
+    girilen = plain_password.encode("utf-8")
+    # bcrypt 5, 72 bayttan uzun girdide ValueError fırlatır (500). Kayıtlı şifreler en fazla
+    # 72 bayt olduğundan daha uzun bir girdi zaten yanlıştır.
+    if len(girilen) > 72:
+        return False
+    return bcrypt.checkpw(girilen, hashed_password.encode("utf-8"))
 
 
 def create_access_token(data: dict) -> str:
