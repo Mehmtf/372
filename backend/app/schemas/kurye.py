@@ -8,6 +8,14 @@ AracTipi = Literal["MOTOSIKLET", "ARABA", "BISIKLET", "SCOOTER"]
 CalismaDurumu = Literal["MUSAIT", "MESGUL", "PASIF"]
 
 
+def plaka_normalize(plaka):
+    """Plaka boşluksuz ve büyük harf saklanır ("34 abc 12" -> "34ABC12"); boşsa NULL.
+    Kuryenin kendi formu ve admin hesap formu aynı kuralı kullanır."""
+    if isinstance(plaka, str):
+        return "".join(plaka.split()).upper() or None
+    return plaka
+
+
 class KuryeDurumRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -18,9 +26,7 @@ class KuryeDurumRequest(BaseModel):
     @field_validator("plaka", mode="before")
     @classmethod
     def plaka_normalize_et(cls, plaka):
-        if isinstance(plaka, str):
-            return "".join(plaka.split()).upper() or None
-        return plaka
+        return plaka_normalize(plaka)
 
 
 class KuryeDurumResponse(BaseModel):
