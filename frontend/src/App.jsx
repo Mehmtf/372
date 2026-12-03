@@ -1,12 +1,12 @@
 import { Routes, Route, Navigate } from "react-router-dom";
 import AuthPage from "./pages/AuthPage.jsx";
-import PlaceholderPage from "./pages/PlaceholderPage.jsx";
 import AdreslerimPage from "./pages/AdreslerimPage.jsx";
 import AdminKatalogPage from "./pages/AdminKatalogPage.jsx";
 import AdminSiparislerPage from "./pages/AdminSiparislerPage.jsx";
 import AdminHesaplarPage from "./pages/AdminHesaplarPage.jsx";
 import AdminKuponlarPage from "./pages/AdminKuponlarPage.jsx";
 import ProfilimPage from "./pages/ProfilimPage.jsx";
+import AdminRaporlarPage from "./pages/AdminRaporlarPage.jsx";
 import IsletmelerPage from "./pages/IsletmelerPage.jsx";
 import IsletmeDetayPage from "./pages/IsletmeDetayPage.jsx";
 import SepetPage from "./pages/SepetPage.jsx";
@@ -57,7 +57,7 @@ function App() {
             <Route path="/admin/hesaplar" element={<AdminHesaplarPage />} />
             <Route path="/admin/katalog" element={<AdminKatalogPage />} />
             <Route path="/admin/kuponlar" element={<AdminKuponlarPage />} />
-            <Route path="/admin/raporlar" element={<PlaceholderPage title="Raporlar" />} />
+            <Route path="/admin/raporlar" element={<AdminRaporlarPage />} />
           </Route>
         </Route>
       </Route>
