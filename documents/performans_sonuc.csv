@@ -1,0 +1,41 @@
+senaryo,donem,sorgu,calisma_ms,en_kisa_ms,planlama_ms,tahmini_maliyet,not,diskten_blok,bellekten_blok,indeksler,seq_scan
+A_mevcut,dar,isletme_ciro,88.753,85.096,0.630,20985,,0,13346,idx_siparis_isletme_zaman,"isletme, odeme"
+B_indekssiz,dar,isletme_ciro,99.578,98.991,0.496,21159,,0,10742,,"isletme, odeme, siparis"
+C_durum_zaman,dar,isletme_ciro,81.693,80.881,0.644,18272,,0,10474,perf_aday_durum_zaman,"isletme, odeme"
+D_kismi,dar,isletme_ciro,81.860,79.226,0.716,18064,,0,10436,perf_aday_teslim_zaman,"isletme, odeme"
+A_mevcut,genis,isletme_ciro,228.859,177.848,0.712,23066,,0,10742,,"isletme, odeme, siparis"
+B_indekssiz,genis,isletme_ciro,183.117,181.726,0.562,23066,,0,10742,,"isletme, odeme, siparis"
+C_durum_zaman,genis,isletme_ciro,185.459,184.965,0.711,23066,,0,10742,,"isletme, odeme, siparis"
+D_kismi,genis,isletme_ciro,237.540,232.174,0.550,23066,,0,10742,,"isletme, odeme, siparis"
+A_mevcut,dar,kupon_etkinligi,84.954,80.779,0.593,20754,,0,13330,idx_siparis_isletme_zaman,"kupon, odeme"
+B_indekssiz,dar,kupon_etkinligi,182.304,103.339,0.506,20927,,0,10726,,"kupon, odeme, siparis"
+C_durum_zaman,dar,kupon_etkinligi,85.097,78.531,0.506,18040,,0,10458,perf_aday_durum_zaman,"kupon, odeme"
+D_kismi,dar,kupon_etkinligi,177.302,88.057,0.523,17832,,0,10420,perf_aday_teslim_zaman,"kupon, odeme"
+A_mevcut,genis,kupon_etkinligi,153.700,152.578,0.550,22873,,0,10726,,"kupon, odeme, siparis"
+B_indekssiz,genis,kupon_etkinligi,165.233,158.393,0.440,22873,,0,10726,,"kupon, odeme, siparis"
+C_durum_zaman,genis,kupon_etkinligi,163.744,161.095,0.530,22873,,0,10726,,"kupon, odeme, siparis"
+D_kismi,genis,kupon_etkinligi,174.131,156.404,0.558,22873,,0,10726,,"kupon, odeme, siparis"
+A_mevcut,dar,kurye_performans,132.494,76.589,0.658,114793,,0,41221,"idx_log_siparis_zaman, idx_siparis_isletme_zaman, kullanici_pkey",kurye
+B_indekssiz,dar,kurye_performans,,,,171558249,ATLANDI: tahmini maliyet 171558249 > 10000000 (EXPLAIN ANALYZE saatler sürerdi),,,kullanici_pkey,"kurye, siparis, siparis_durum_log"
+C_durum_zaman,dar,kurye_performans,138.750,76.567,0.698,113436,,0,39785,"idx_log_siparis_zaman, kullanici_pkey, perf_aday_durum_zaman",kurye
+D_kismi,dar,kurye_performans,157.060,78.061,0.534,113332,,0,39766,"idx_log_siparis_zaman, kullanici_pkey, perf_aday_teslim_zaman",kurye
+A_mevcut,genis,kurye_performans,684.226,663.281,0.504,1299468,,0,655457,"idx_log_siparis_zaman, idx_siparis_kurye_durum, kullanici_pkey, kurye_pkey",
+B_indekssiz,genis,kurye_performans,,,,2032276718,ATLANDI: tahmini maliyet 2032276718 > 10000000 (EXPLAIN ANALYZE saatler sürerdi),,,,"kullanici, kurye, siparis, siparis_durum_log"
+C_durum_zaman,genis,kurye_performans,622.260,612.473,0.543,1299468,,0,655457,"idx_log_siparis_zaman, idx_siparis_kurye_durum, kullanici_pkey, kurye_pkey",
+D_kismi,genis,kurye_performans,711.961,690.597,0.547,1299468,,0,655457,"idx_log_siparis_zaman, idx_siparis_kurye_durum, kullanici_pkey, kurye_pkey",
+A_mevcut,dar,musteri_harcama,53.352,53.230,0.483,11848,,0,6711,"idx_siparis_isletme_zaman, kullanici_pkey, musteri_pkey",odeme
+B_indekssiz,dar,musteri_harcama,63.009,60.003,0.503,12067,,0,5409,"kullanici_pkey, musteri_pkey","odeme, siparis"
+C_durum_zaman,dar,musteri_harcama,63.739,61.447,0.651,10480,,0,5275,"kullanici_pkey, musteri_pkey, perf_aday_durum_zaman",odeme
+D_kismi,dar,musteri_harcama,54.785,54.579,0.497,10376,,0,5256,"kullanici_pkey, musteri_pkey, perf_aday_teslim_zaman",odeme
+A_mevcut,genis,musteri_harcama,325.616,322.004,0.611,31054,,0,5409,"kullanici_pkey, musteri_pkey","odeme, siparis"
+B_indekssiz,genis,musteri_harcama,312.156,306.106,0.527,31054,,0,5409,"kullanici_pkey, musteri_pkey","odeme, siparis"
+C_durum_zaman,genis,musteri_harcama,278.880,268.808,0.521,31054,,0,5409,"kullanici_pkey, musteri_pkey","odeme, siparis"
+D_kismi,genis,musteri_harcama,321.926,264.873,0.600,31054,,0,5409,"kullanici_pkey, musteri_pkey","odeme, siparis"
+A_mevcut,dar,urun_siralama,112.317,103.986,1.221,15419,,0,9695,idx_siparis_isletme_zaman,"adres, isletme, kategori, siparis_kalemi, urun"
+B_indekssiz,dar,urun_siralama,120.038,114.045,0.985,15506,,0,8393,,"adres, isletme, kategori, siparis, siparis_kalemi, urun"
+C_durum_zaman,dar,urun_siralama,113.132,107.737,1.257,14063,,0,8259,perf_aday_durum_zaman,"adres, isletme, kategori, siparis_kalemi, urun"
+D_kismi,dar,urun_siralama,177.331,121.694,1.036,13959,,0,8240,perf_aday_teslim_zaman,"adres, isletme, kategori, siparis_kalemi, urun"
+A_mevcut,genis,urun_siralama,612.627,601.734,1.149,32006,,0,8393,,"adres, isletme, kategori, siparis, siparis_kalemi, urun"
+B_indekssiz,genis,urun_siralama,638.961,593.923,0.885,32006,,0,8393,,"adres, isletme, kategori, siparis, siparis_kalemi, urun"
+C_durum_zaman,genis,urun_siralama,614.072,609.835,1.196,32006,,0,8393,,"adres, isletme, kategori, siparis, siparis_kalemi, urun"
+D_kismi,genis,urun_siralama,656.457,630.006,1.146,32006,,0,8393,,"adres, isletme, kategori, siparis, siparis_kalemi, urun"
