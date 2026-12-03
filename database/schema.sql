@@ -133,7 +133,9 @@ CREATE TABLE kupon (
     aktif_mi             BOOLEAN      NOT NULL DEFAULT TRUE,
     CONSTRAINT ck_kupon_oran  CHECK (indirim_orani > 0 AND indirim_orani <= 100),
     CONSTRAINT ck_kupon_min   CHECK (min_tutar >= 0),
-    CONSTRAINT ck_kupon_limit CHECK (kullanim_limiti >= 0)
+    CONSTRAINT ck_kupon_limit CHECK (kullanim_limiti >= 0),
+    -- Büyük harf, rakam, _ ve -; Türkçe harf yok (upper('i') ortama göre değişir)
+    CONSTRAINT ck_kupon_kod   CHECK (kod ~ '^[A-Z0-9_-]{3,20}$')
 );
 
 CREATE TABLE siparis (
@@ -244,6 +246,8 @@ CREATE INDEX idx_isletme_il_ilce_tur    ON isletme (il, ilce, tur);
 -- Kural indeksi (performans adayı değil): kategori adı harf büyüklüğünden bağımsız tekil.
 -- UNIQUE (ad) yalnız birebir aynı yazımı engeller; bu ifade indeksi "Pizza"/"pizza" çiftini de.
 CREATE UNIQUE INDEX uq_kategori_ad_kucuk ON kategori (lower(ad));
+-- Kupon kodu harf duyarsız tekil; kupon_dogrula'nın upper(kod) araması da bu indeksi kullanır
+CREATE UNIQUE INDEX uq_kupon_kod_buyuk ON kupon (upper(kod));
 
 -- =====================================================================
 -- 3. GÖRÜNÜMLER (VIEW)

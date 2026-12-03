@@ -96,12 +96,16 @@ Table urun {
 
 Table kupon {
   kupon_id serial [pk]
-  kod varchar(20) [unique, not null]
+  kod varchar(20) [unique, not null, note: 'CHECK kod ~ ^[A-Z0-9_-]{3,20}$']
   indirim_orani numeric(5,2) [not null, note: 'CHECK 0 < oran <= 100']
   min_tutar numeric(8,2) [not null, default: 0]
   son_kullanma_tarihi date [not null]
   kullanim_limiti int [not null, default: 1, note: 'Kalan kullanım hakkı; CHECK >= 0']
   aktif_mi boolean [not null, default: true]
+
+  indexes {
+    `upper(kod)` [unique, name: 'uq_kupon_kod_buyuk', note: 'Harf büyüklüğünden bağımsız tekil kod']
+  }
 }
 
 Table siparis {
