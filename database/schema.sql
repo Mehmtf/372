@@ -11,7 +11,7 @@
 --        yükleme süresince şu komutla devre dışı bırakılmalıdır:
 --          ALTER TABLE siparis DISABLE TRIGGER USER;  (ve ilgili tablolar)
 --        Yükleme sonrası ENABLE TRIGGER USER ile açılır.
--- Not 3: Sipariş oluşturma, iptal, kurye ve admin sipariş işlevleri bölüm 4.3-4.6'da tanımlıdır.
+-- Not 3: Sipariş oluşturma, iptal, kurye ve admin işlevleri bölüm 4.3-4.7'de tanımlıdır.
 --        Satır düzeyi güvenlik (RLS) ve durum geçişi tetikleyicisi uyarlama aşamasında eklenecektir.
 -- =====================================================================
 
@@ -26,6 +26,7 @@ DROP FUNCTION IF EXISTS trg_isa_kontrol(), trg_siparis_butunluk(), chk_isa(INT),
                         kurye_siparis_ustlen(INT, INT), kurye_teslimata_basla(INT, INT),
                         kurye_siparis_teslim_et(INT, INT),
                         admin_siparis_hazirla(INT), admin_kurye_ata(INT, INT), admin_siparis_iptal(INT),
+                        admin_hesap_aktiflik(INT, INT, BOOLEAN),
                         kupon_dogrula(VARCHAR, NUMERIC) CASCADE;
 DROP PROCEDURE IF EXISTS siparis_durum_guncelle(INT, VARCHAR);
 
@@ -886,6 +887,56 @@ BEGIN
 END;
 $$;
 
+-- ---------------------------------------------------------------------
+-- 4.7 admin_hesap_aktiflik: hesabı aktif/pasif yapar, sonuç durumunu döner. COMMIT'i çağıran yapar.
+-- Kurallar: admin kendi hesabını pasife alamaz (sistem admin'siz kalmaz); aktif teslimatı
+-- (HAZIR/YOLDA) olan kurye pasife alınamaz (rapor 5.3); pasife alınan kurye PASIF olur.
+-- Kilit sırası kullanici -> kurye. Sipariş işlevleri siparis -> kurye kilitler ve kullanici
+-- satırını kilitlemez; döngü olmadığından kilitlenme (deadlock) oluşmaz. Eşzamanlı bir
+-- üstlenme ya önce biter (burada aktif teslimat görülür) ya da kurye kilidini bekler ve
+-- COMMIT sonrası hesabı pasif görüp reddedilir.
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION admin_hesap_aktiflik(p_admin_id INT, p_kullanici_id INT, p_aktif BOOLEAN)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY INVOKER
+AS $$
+DECLARE
+    v_rol VARCHAR(10);
+    v_aktif BOOLEAN;
+BEGIN
+    IF p_kullanici_id = p_admin_id AND NOT p_aktif THEN
+        RAISE EXCEPTION 'KENDI_HESABI_PASIFE_ALINAMAZ';
+    END IF;
+
+    SELECT rol, aktif_mi INTO v_rol, v_aktif
+      FROM kullanici
+     WHERE kullanici_id = p_kullanici_id
+       FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'HESAP_BULUNAMADI';
+    END IF;
+    -- Aynı isteğin tekrarı hata değildir
+    IF v_aktif = p_aktif THEN
+        RETURN v_aktif;
+    END IF;
+
+    IF v_rol = 'KURYE' AND NOT p_aktif THEN
+        PERFORM 1 FROM kurye WHERE kullanici_id = p_kullanici_id FOR UPDATE;
+        IF EXISTS (
+            SELECT 1 FROM siparis s
+             WHERE s.kurye_id = p_kullanici_id AND s.durum IN ('HAZIR', 'YOLDA')
+        ) THEN
+            RAISE EXCEPTION 'KURYE_AKTIF_TESLIMAT_VAR';
+        END IF;
+        UPDATE kurye SET calisma_durumu = 'PASIF' WHERE kullanici_id = p_kullanici_id;
+    END IF;
+
+    UPDATE kullanici SET aktif_mi = p_aktif WHERE kullanici_id = p_kullanici_id;
+    RETURN p_aktif;
+END;
+$$;
+
 -- =====================================================================
 -- 5. TABLOLAR ARASI KURALLAR: TETİKLEYİCİLER
 --    5.1-5.2 ertelenmiş kısıt tetikleyicileri (COMMIT anında), 5.3-5.4 anlık BEFORE tetikleyiciler
@@ -1075,6 +1126,7 @@ REVOKE ALL ON FUNCTION kupon_dogrula(VARCHAR, NUMERIC) FROM PUBLIC;
 REVOKE ALL ON FUNCTION admin_siparis_hazirla(INT) FROM PUBLIC;
 REVOKE ALL ON FUNCTION admin_kurye_ata(INT, INT) FROM PUBLIC;
 REVOKE ALL ON FUNCTION admin_siparis_iptal(INT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION admin_hesap_aktiflik(INT, INT, BOOLEAN) FROM PUBLIC;
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
@@ -1087,6 +1139,7 @@ BEGIN
         REVOKE ALL ON FUNCTION admin_siparis_hazirla(INT) FROM anon;
         REVOKE ALL ON FUNCTION admin_kurye_ata(INT, INT) FROM anon;
         REVOKE ALL ON FUNCTION admin_siparis_iptal(INT) FROM anon;
+        REVOKE ALL ON FUNCTION admin_hesap_aktiflik(INT, INT, BOOLEAN) FROM anon;
     END IF;
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
         REVOKE ALL ON FUNCTION siparis_olustur(INT, INT, INT, JSONB, VARCHAR, VARCHAR) FROM authenticated;
@@ -1098,6 +1151,7 @@ BEGIN
         REVOKE ALL ON FUNCTION admin_siparis_hazirla(INT) FROM authenticated;
         REVOKE ALL ON FUNCTION admin_kurye_ata(INT, INT) FROM authenticated;
         REVOKE ALL ON FUNCTION admin_siparis_iptal(INT) FROM authenticated;
+        REVOKE ALL ON FUNCTION admin_hesap_aktiflik(INT, INT, BOOLEAN) FROM authenticated;
     END IF;
 END
 $$;
@@ -1110,6 +1164,7 @@ GRANT EXECUTE ON PROCEDURE siparis_durum_guncelle(INT, VARCHAR) TO hs_admin;
 GRANT EXECUTE ON FUNCTION admin_siparis_hazirla(INT), admin_kurye_ata(INT, INT),
                           admin_siparis_iptal(INT) TO hs_admin;
 GRANT EXECUTE ON FUNCTION kurye_siparis_ustlen(INT, INT), siparis_iptal(INT, INT) TO hs_admin;
+GRANT EXECUTE ON FUNCTION admin_hesap_aktiflik(INT, INT, BOOLEAN) TO hs_admin;   -- hesap yönetimi
 
 -- MÜŞTERİ: katalog okuma, kendi adresini yönetme, sipariş verilerini okuma, yorum ekleme
 GRANT SELECT ON isletme, kategori, urun, v_isletme_puan TO hs_musteri;
