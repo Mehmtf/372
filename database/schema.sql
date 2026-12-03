@@ -1,7 +1,7 @@
 -- =====================================================================
 -- HızlıSepet - Yemek / Market Siparişi Veritabanı  (Ara Rapor sürümü)
 -- BIL372 Veritabanı Sistemleri Projesi
--- VTYS: PostgreSQL 14+ (PostgreSQL 16'da test edildi)
+-- VTYS: PostgreSQL 15+ (security_invoker görünümleri; PostgreSQL 16 ve 18'de test edildi)
 -- Çalıştırma: psql -U postgres -d hizlisepet -f schema.sql
 --
 -- Not 1: Bütün yabancı anahtarlarda ON DELETE RESTRICT, ON UPDATE NO ACTION
@@ -11,11 +11,11 @@
 --        yükleme süresince şu komutla devre dışı bırakılmalıdır:
 --          ALTER TABLE siparis DISABLE TRIGGER USER;  (ve ilgili tablolar)
 --        Yükleme sonrası ENABLE TRIGGER USER ile açılır.
--- Not 3: Sipariş oluşturma, iptal, kurye ve admin işlevleri bölüm 4.3-4.7'de tanımlıdır.
---        Satır düzeyi güvenlik (RLS) ve durum geçişi tetikleyicisi uyarlama aşamasında eklenecektir.
+-- Not 3: Sipariş oluşturma, iptal, kurye ve admin işlevleri bölüm 4.3-4.7'de, rol yetkileri
+--        bölüm 6'da, satır düzeyi güvenlik (RLS) ve kullanıcı bağlamı bölüm 7'dedir.
 -- =====================================================================
 
-DROP VIEW  IF EXISTS v_siparis_ozet, v_isletme_ciro, v_isletme_puan CASCADE;
+DROP VIEW  IF EXISTS v_siparis_ozet, v_isletme_ciro, v_isletme_puan, v_kurye_hazir_siparis CASCADE;
 DROP TABLE IF EXISTS siparis_durum_log, yorum, odeme, siparis_kalemi, siparis,
                      kupon, urun, kategori, isletme, adres,
                      admin, kurye, musteri, kullanici CASCADE;
@@ -27,7 +27,10 @@ DROP FUNCTION IF EXISTS trg_isa_kontrol(), trg_siparis_butunluk(), chk_isa(INT),
                         kurye_siparis_teslim_et(INT, INT),
                         admin_siparis_hazirla(INT), admin_kurye_ata(INT, INT), admin_siparis_iptal(INT),
                         admin_hesap_aktiflik(INT, INT, BOOLEAN),
-                        kupon_dogrula(VARCHAR, NUMERIC) CASCADE;
+                        kupon_dogrula(VARCHAR, NUMERIC),
+                        hs_kullanici_id(), hs_siparis_olustur(INT, INT, JSONB, VARCHAR, VARCHAR),
+                        hs_siparis_iptal(INT), hs_kurye_siparis_ustlen(INT),
+                        hs_kurye_teslimata_basla(INT), hs_kurye_siparis_teslim_et(INT) CASCADE;
 DROP PROCEDURE IF EXISTS siparis_durum_guncelle(INT, VARCHAR);
 
 -- =====================================================================
@@ -253,7 +256,9 @@ CREATE UNIQUE INDEX uq_kupon_kod_buyuk ON kupon (upper(kod));
 -- 3. GÖRÜNÜMLER (VIEW)
 -- =====================================================================
 
-CREATE VIEW v_siparis_ozet AS
+-- security_invoker: görünüm sorgulayanın haklarıyla çalışır, RLS politikaları burada da geçerlidir
+-- (müşteri bu görünümde de yalnız kendi siparişlerini görür; bölüm 7).
+CREATE VIEW v_siparis_ozet WITH (security_invoker = true) AS
 SELECT s.siparis_id,
        s.olusturma_zamani,
        s.durum,
@@ -268,7 +273,7 @@ JOIN isletme   i ON i.isletme_id   = s.isletme_id
 LEFT JOIN odeme o ON o.siparis_id  = s.siparis_id;
 
 -- İşletme cirosu: yalnız teslim edilmiş ve ödemesi başarılı siparişler
-CREATE VIEW v_isletme_ciro AS
+CREATE VIEW v_isletme_ciro WITH (security_invoker = true) AS
 SELECT i.isletme_id,
        i.ad,
        COUNT(s.siparis_id)              AS siparis_sayisi,
@@ -280,7 +285,9 @@ LEFT JOIN (siparis s JOIN odeme o ON o.siparis_id = s.siparis_id
        ON s.isletme_id = i.isletme_id
 GROUP BY i.isletme_id, i.ad;
 
--- İşletme puanı saklanmaz, yorumlardan hesaplanır (yorumu yoksa NULL)
+-- İşletme puanı saklanmaz, yorumlardan hesaplanır (yorumu yoksa NULL).
+-- Bilinçli olarak sahibinin haklarıyla çalışır: müşteri başkalarının yorumlarını göremez ama
+-- işletmenin ortalama puanını (toplu bilgi, rapor 5.2) görebilmelidir.
 CREATE VIEW v_isletme_puan AS
 SELECT i.isletme_id,
        i.ad,
@@ -334,10 +341,13 @@ $$;
 -- Kupon kodu harf duyarsız aranır ("indirim10" = "INDIRIM10").
 -- Tarih Türkiye saatine göre: Supabase oturumu UTC'dir; 31 Aralık'ta biten kupon
 -- Türkiye'de 1 Ocak 00:00'a kadar geçerli olmalı, 03:00'e kadar değil.
+-- SECURITY DEFINER: müşterinin göremediği kalan hakkı ve diğer kuponları sahibinin haklarıyla
+-- okur; yalnız verilen kodun sonucunu döner, kupon listesi açılmaz (bölüm 7).
 -- ---------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION kupon_dogrula(p_kod VARCHAR, p_ara_toplam NUMERIC)
 RETURNS TABLE (kupon_id INT, kod VARCHAR, indirim_orani NUMERIC, indirim_tutari NUMERIC)
 LANGUAGE plpgsql
+SECURITY DEFINER SET search_path = public, pg_temp
 AS $$
 DECLARE
     v kupon%ROWTYPE;
@@ -1126,9 +1136,9 @@ CREATE TRIGGER trg_yorum_koru BEFORE INSERT OR UPDATE ON yorum
 -- =====================================================================
 -- 6. ROL BAZLI ERİŞİM (GRANT / REVOKE) - en az yetki ilkesi
 -- Müşteri ve kurye; stok, kupon sayacı, ödeme sonucu, log ve sadakat puanını
--- doğrudan güncelleyemez. Bu değişiklikler uyarlama aşamasında yazılacak
--- SECURITY DEFINER iş işlevleri üzerinden yapılacaktır.
--- Satır sahipliği (yalnız kendi kayıtları) için RLS politikaları planlanmıştır.
+-- doğrudan güncelleyemez. Bu değişiklikler SECURITY DEFINER sarmalayıcılarla
+-- (bölüm 7, hs_*) yapılır. Bu bölüm tablo ve sütun yetkilerini verir; hangi
+-- satırların görüneceğini bölüm 7'deki RLS politikaları belirler.
 -- =====================================================================
 
 DO $$
@@ -1186,6 +1196,7 @@ $$;
 
 -- ADMIN: uygulama yöneticisi, süper kullanıcı değildir
 GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO hs_admin;   -- DELETE yok: pasife alma
+-- (kullanici.sifre_hash okuma yetkisi bölüm 7'de geri alınır: parola özeti admin'e de kapalı)
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO hs_admin;
 GRANT EXECUTE ON PROCEDURE siparis_durum_guncelle(INT, VARCHAR) TO hs_admin;
 -- Admin sipariş yönetimi (rapor 5.3). SECURITY INVOKER: iç işlevlere de EXECUTE gerekir.
@@ -1206,21 +1217,250 @@ GRANT SELECT (kullanici_id, ad, soyad, email, telefon, rol, kayit_tarihi, aktif_
 GRANT UPDATE (ad, soyad, telefon, sifre_hash) ON kullanici TO hs_musteri;
 GRANT SELECT ON musteri TO hs_musteri;
 GRANT USAGE ON SEQUENCE adres_adres_id_seq, yorum_yorum_id_seq TO hs_musteri;
--- Sipariş ve kupon işlemleri yalnız bu fonksiyonlarla (rapor 5.4: stok ve kupon sayacı doğrudan
--- güncellenemez). Not: fonksiyonlar şimdilik SECURITY INVOKER; hs_musteri'nin urun/kupon UPDATE
--- yetkisi olmadığından bu rolle çalışmaları için RLS/rol adımında SECURITY DEFINER yapılacak.
-GRANT EXECUTE ON FUNCTION siparis_olustur(INT, INT, INT, JSONB, VARCHAR, VARCHAR) TO hs_musteri;
-GRANT EXECUTE ON FUNCTION siparis_iptal(INT, INT) TO hs_musteri;
+-- Kupon önizlemesi (SECURITY DEFINER). Sipariş ve iptal yalnız bölüm 7'deki sarmalayıcılarla:
+-- kimliği parametreyle alan siparis_olustur / siparis_iptal müşteri rolüne açık değildir.
 GRANT EXECUTE ON FUNCTION kupon_dogrula(VARCHAR, NUMERIC) TO hs_musteri;
 
--- KURYE: katalog ve sipariş içeriğini okuma, kendi çalışma durumunu güncelleme
+-- KURYE: katalog ve kendi teslimatlarını okuma, kendi çalışma durumunu ve profilini güncelleme.
+-- odeme: aktif teslimatta ödeme yöntemi; siparis_durum_log: geçmişte teslimat süresi.
+-- Üstlenme ve teslimat yalnız bölüm 7'deki sarmalayıcılarla.
 GRANT SELECT ON siparis, siparis_kalemi, urun, isletme, adres TO hs_kurye;
 GRANT SELECT, UPDATE (calisma_durumu, arac_tipi, plaka) ON kurye TO hs_kurye;
 GRANT SELECT (kullanici_id, ad, soyad, telefon, rol, aktif_mi) ON kullanici TO hs_kurye;  -- sifre_hash hariç
--- Kurye işlevleri şimdilik SECURITY INVOKER ve mevcut API bağlantısının yetkileriyle çalışır.
-GRANT EXECUTE ON FUNCTION kurye_siparis_ustlen(INT, INT) TO hs_kurye;
-GRANT EXECUTE ON FUNCTION kurye_teslimata_basla(INT, INT) TO hs_kurye;
-GRANT EXECUTE ON FUNCTION kurye_siparis_teslim_et(INT, INT) TO hs_kurye;
+GRANT SELECT ON odeme, siparis_durum_log TO hs_kurye;
+GRANT SELECT (email, kayit_tarihi) ON kullanici TO hs_kurye;
+GRANT UPDATE (ad, soyad, telefon, sifre_hash) ON kullanici TO hs_kurye;
 
 -- Örnek (demo): SET ROLE hs_musteri;  UPDATE urun SET stok = 0;   -- permission denied
 --               RESET ROLE;
+-- Bütün rollerin uçtan uca denemesi: database/rls_test.sql
+
+-- =====================================================================
+-- 7. SATIR DÜZEYİ GÜVENLİK (RLS) VE KULLANICI BAĞLAMI (rapor 5.4; migration 010)
+--
+-- Kullanıcı bağlamı: sunucu bir işlemi bir kullanıcı adına çalıştırırken transaction başında
+--     SET LOCAL ROLE hs_musteri;                          -- veya hs_kurye, hs_admin
+--     SELECT set_config('hs.kullanici_id', '42', true);   -- true: yalnız bu transaction
+-- yapar; politikalar kimliği hs_kullanici_id() ile okur. Veritabanı bağlantısı son kullanıcıya
+-- açılmadığı için (rapor 5.4) bağlamı yalnız sunucu atayabilir.
+-- Tablo sahibi RLS'ten muaftır (FORCE ROW LEVEL SECURITY kullanılmadı): uygulama sunucusu tablo
+-- sahibi rolle bağlanır ve sahipliği SQL'deki filtrelerle uygular; politikalar hs_* rolleriyle
+-- çalışan her bağlantıyı veritabanı düzeyinde sınırlar.
+-- =====================================================================
+
+-- Bağlam yoksa NULL döner: politikalar hiçbir satırı eşleştirmez (kapalı varsayılan).
+CREATE OR REPLACE FUNCTION hs_kullanici_id() RETURNS INT
+LANGUAGE sql STABLE
+AS $$ SELECT NULLIF(current_setting('hs.kullanici_id', true), '')::INT $$;
+
+-- Sarmalayıcılar: sahibinin haklarıyla (SECURITY DEFINER) asıl işlevi çağırır, kimliği
+-- parametreden değil bağlamdan alır. Müşteri başkası adına sipariş veremez, kurye başkası adına
+-- teslim edemez. Kurallar asıl işlevlerdedir, burada tekrar yazılmaz.
+CREATE OR REPLACE FUNCTION hs_siparis_olustur(
+    p_adres_id     INT,
+    p_isletme_id   INT,
+    p_kalemler     JSONB,
+    p_odeme_yontem VARCHAR,
+    p_kupon_kod    VARCHAR DEFAULT NULL
+) RETURNS INT
+LANGUAGE plpgsql
+SECURITY DEFINER SET search_path = public, pg_temp
+AS $$
+BEGIN
+    IF hs_kullanici_id() IS NULL THEN
+        RAISE EXCEPTION 'KULLANICI_BAGLAMI_YOK';
+    END IF;
+    RETURN siparis_olustur(hs_kullanici_id(), p_adres_id, p_isletme_id, p_kalemler,
+                           p_odeme_yontem, p_kupon_kod);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION hs_siparis_iptal(p_siparis_id INT) RETURNS INT
+LANGUAGE plpgsql
+SECURITY DEFINER SET search_path = public, pg_temp
+AS $$
+BEGIN
+    IF hs_kullanici_id() IS NULL THEN
+        RAISE EXCEPTION 'KULLANICI_BAGLAMI_YOK';
+    END IF;
+    RETURN siparis_iptal(p_siparis_id, hs_kullanici_id());
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION hs_kurye_siparis_ustlen(p_siparis_id INT) RETURNS VARCHAR
+LANGUAGE plpgsql
+SECURITY DEFINER SET search_path = public, pg_temp
+AS $$
+BEGIN
+    IF hs_kullanici_id() IS NULL THEN
+        RAISE EXCEPTION 'KULLANICI_BAGLAMI_YOK';
+    END IF;
+    RETURN kurye_siparis_ustlen(p_siparis_id, hs_kullanici_id());
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION hs_kurye_teslimata_basla(p_siparis_id INT) RETURNS VARCHAR
+LANGUAGE plpgsql
+SECURITY DEFINER SET search_path = public, pg_temp
+AS $$
+BEGIN
+    IF hs_kullanici_id() IS NULL THEN
+        RAISE EXCEPTION 'KULLANICI_BAGLAMI_YOK';
+    END IF;
+    RETURN kurye_teslimata_basla(p_siparis_id, hs_kullanici_id());
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION hs_kurye_siparis_teslim_et(p_siparis_id INT) RETURNS VARCHAR
+LANGUAGE plpgsql
+SECURITY DEFINER SET search_path = public, pg_temp
+AS $$
+BEGIN
+    IF hs_kullanici_id() IS NULL THEN
+        RAISE EXCEPTION 'KULLANICI_BAGLAMI_YOK';
+    END IF;
+    RETURN kurye_siparis_teslim_et(p_siparis_id, hs_kullanici_id());
+END;
+$$;
+
+-- Kurye havuzu (rapor 5.1, 5.3): atanmamış HAZIR siparişin yalnız işletmesi ve teslimat bölgesi.
+-- Sahibinin haklarıyla çalışır; kurye siparişin ve adresin kendisini göremez, yalnız bu sütunları.
+CREATE OR REPLACE VIEW v_kurye_hazir_siparis AS
+SELECT s.siparis_id,
+       i.ad AS isletme_adi,
+       a.il,
+       a.ilce,
+       s.olusturma_zamani
+FROM siparis s
+JOIN isletme i ON i.isletme_id = s.isletme_id
+JOIN adres   a ON a.adres_id = s.adres_id AND a.musteri_id = s.musteri_id
+WHERE s.durum = 'HAZIR' AND s.kurye_id IS NULL;
+
+REVOKE ALL ON FUNCTION hs_kullanici_id(),
+                       hs_siparis_olustur(INT, INT, JSONB, VARCHAR, VARCHAR), hs_siparis_iptal(INT),
+                       hs_kurye_siparis_ustlen(INT), hs_kurye_teslimata_basla(INT),
+                       hs_kurye_siparis_teslim_et(INT) FROM PUBLIC;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+        REVOKE ALL ON FUNCTION hs_kullanici_id(),
+                               hs_siparis_olustur(INT, INT, JSONB, VARCHAR, VARCHAR), hs_siparis_iptal(INT),
+                               hs_kurye_siparis_ustlen(INT), hs_kurye_teslimata_basla(INT),
+                               hs_kurye_siparis_teslim_et(INT) FROM anon;
+        REVOKE ALL ON v_kurye_hazir_siparis FROM anon;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+        REVOKE ALL ON FUNCTION hs_kullanici_id(),
+                               hs_siparis_olustur(INT, INT, JSONB, VARCHAR, VARCHAR), hs_siparis_iptal(INT),
+                               hs_kurye_siparis_ustlen(INT), hs_kurye_teslimata_basla(INT),
+                               hs_kurye_siparis_teslim_et(INT) FROM authenticated;
+        REVOKE ALL ON v_kurye_hazir_siparis FROM authenticated;
+    END IF;
+END
+$$;
+
+-- Politikalar sorguyu çalıştıran rolle değerlendirilir; bağlam okuyucuyu çağırabilmeleri gerekir.
+GRANT EXECUTE ON FUNCTION hs_kullanici_id() TO hs_admin, hs_musteri, hs_kurye;
+GRANT EXECUTE ON FUNCTION hs_siparis_olustur(INT, INT, JSONB, VARCHAR, VARCHAR),
+                          hs_siparis_iptal(INT) TO hs_musteri;
+GRANT EXECUTE ON FUNCTION hs_kurye_siparis_ustlen(INT), hs_kurye_teslimata_basla(INT),
+                          hs_kurye_siparis_teslim_et(INT) TO hs_kurye;
+GRANT SELECT ON v_kurye_hazir_siparis TO hs_kurye;
+GRANT SELECT ON v_kurye_hazir_siparis TO hs_admin;
+
+-- Parola özeti admin dahil hiçbir rolün sorgusunda görünmez (rapor 5.4); giriş ve şifre
+-- doğrulaması sunucunun kendi rolüyle yapılır. Admin hesap açarken özeti yazar (INSERT), okuyamaz.
+-- Tablo düzeyindeki REVOKE sütun yetkilerini de kaldırır; ardından özet dışındaki sütunlar verilir.
+REVOKE SELECT ON kullanici FROM hs_admin;
+GRANT SELECT (kullanici_id, ad, soyad, email, telefon, rol, kayit_tarihi, aktif_mi) ON kullanici TO hs_admin;
+
+-- Sunucunun (ve SQL Editor'ün) bağlandığı rol, işlem başına bu rollere geçebilmelidir: SET ROLE
+-- üyelik ister. Süper kullanıcı için gerekmez; verilemezse kurulum durmaz, yalnız uyarı yazılır.
+DO $$
+DECLARE
+    r TEXT;
+BEGIN
+    FOREACH r IN ARRAY ARRAY['hs_admin', 'hs_musteri', 'hs_kurye'] LOOP
+        BEGIN
+            EXECUTE format('GRANT %I TO %I', r, current_user);
+        EXCEPTION WHEN OTHERS THEN
+            RAISE NOTICE '% rolü % kullanıcısına verilemedi: %', r, current_user, SQLERRM;
+        END;
+    END LOOP;
+END
+$$;
+
+-- Her tablo için rol başına bir politika: pol_admin, pol_musteri, pol_kurye. Politikası olmayan
+-- rol o tabloda hiçbir satır göremez. (SELECT hs_kullanici_id()) alt sorgusu sorgu başına bir kez
+-- hesaplanır (satır başına değil).
+DO $$
+DECLARE
+    t TEXT;
+BEGIN
+    FOREACH t IN ARRAY ARRAY['kullanici', 'musteri', 'kurye', 'admin', 'adres', 'isletme', 'kategori',
+                             'urun', 'kupon', 'siparis', 'siparis_kalemi', 'odeme', 'yorum',
+                             'siparis_durum_log'] LOOP
+        EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
+        EXECUTE format('DROP POLICY IF EXISTS pol_admin ON %I', t);
+        EXECUTE format('CREATE POLICY pol_admin ON %I FOR ALL TO hs_admin USING (true) WITH CHECK (true)', t);
+    END LOOP;
+END
+$$;
+
+-- Müşteri: katalog herkese açık bilgidir; geri kalan her şey yalnız kendisinin.
+CREATE POLICY pol_musteri ON kullanici FOR ALL TO hs_musteri
+    USING (kullanici_id = (SELECT hs_kullanici_id()));
+CREATE POLICY pol_musteri ON musteri FOR ALL TO hs_musteri
+    USING (kullanici_id = (SELECT hs_kullanici_id()));
+CREATE POLICY pol_musteri ON adres FOR ALL TO hs_musteri
+    USING (musteri_id = (SELECT hs_kullanici_id()));
+CREATE POLICY pol_musteri ON isletme  FOR SELECT TO hs_musteri USING (true);
+CREATE POLICY pol_musteri ON kategori FOR SELECT TO hs_musteri USING (true);
+CREATE POLICY pol_musteri ON urun     FOR SELECT TO hs_musteri USING (true);
+-- Kupon kodları gizlidir: müşteri yalnız kendi siparişinde kullandığı kuponu görür.
+CREATE POLICY pol_musteri ON kupon FOR SELECT TO hs_musteri
+    USING (EXISTS (SELECT 1 FROM siparis s
+                   WHERE s.kupon_id = kupon.kupon_id AND s.musteri_id = (SELECT hs_kullanici_id())));
+CREATE POLICY pol_musteri ON siparis FOR SELECT TO hs_musteri
+    USING (musteri_id = (SELECT hs_kullanici_id()));
+CREATE POLICY pol_musteri ON siparis_kalemi FOR SELECT TO hs_musteri
+    USING (EXISTS (SELECT 1 FROM siparis s
+                   WHERE s.siparis_id = siparis_kalemi.siparis_id
+                     AND s.musteri_id = (SELECT hs_kullanici_id())));
+CREATE POLICY pol_musteri ON odeme FOR SELECT TO hs_musteri
+    USING (EXISTS (SELECT 1 FROM siparis s
+                   WHERE s.siparis_id = odeme.siparis_id AND s.musteri_id = (SELECT hs_kullanici_id())));
+CREATE POLICY pol_musteri ON siparis_durum_log FOR SELECT TO hs_musteri
+    USING (EXISTS (SELECT 1 FROM siparis s
+                   WHERE s.siparis_id = siparis_durum_log.siparis_id
+                     AND s.musteri_id = (SELECT hs_kullanici_id())));
+-- Yorum: ekleme ve güncelleme de yalnız kendi siparişi için (teslim şartı trg_yorum_koru'da).
+CREATE POLICY pol_musteri ON yorum FOR ALL TO hs_musteri
+    USING (EXISTS (SELECT 1 FROM siparis s
+                   WHERE s.siparis_id = yorum.siparis_id AND s.musteri_id = (SELECT hs_kullanici_id())));
+
+-- Kurye: yalnız kendi hesabı ve kendine atanmış siparişler.
+CREATE POLICY pol_kurye ON kullanici FOR ALL TO hs_kurye
+    USING (kullanici_id = (SELECT hs_kullanici_id()));
+CREATE POLICY pol_kurye ON kurye FOR ALL TO hs_kurye
+    USING (kullanici_id = (SELECT hs_kullanici_id()));
+CREATE POLICY pol_kurye ON isletme FOR SELECT TO hs_kurye USING (true);
+CREATE POLICY pol_kurye ON urun    FOR SELECT TO hs_kurye USING (true);
+CREATE POLICY pol_kurye ON siparis FOR SELECT TO hs_kurye
+    USING (kurye_id = (SELECT hs_kullanici_id()));
+CREATE POLICY pol_kurye ON siparis_kalemi FOR SELECT TO hs_kurye
+    USING (EXISTS (SELECT 1 FROM siparis s
+                   WHERE s.siparis_id = siparis_kalemi.siparis_id
+                     AND s.kurye_id = (SELECT hs_kullanici_id())));
+CREATE POLICY pol_kurye ON odeme FOR SELECT TO hs_kurye
+    USING (EXISTS (SELECT 1 FROM siparis s
+                   WHERE s.siparis_id = odeme.siparis_id AND s.kurye_id = (SELECT hs_kullanici_id())));
+CREATE POLICY pol_kurye ON siparis_durum_log FOR SELECT TO hs_kurye
+    USING (EXISTS (SELECT 1 FROM siparis s
+                   WHERE s.siparis_id = siparis_durum_log.siparis_id
+                     AND s.kurye_id = (SELECT hs_kullanici_id())));
+-- Müşterinin adresi yalnız aktif teslimatta açılır; teslimattan sonra kurye göremez.
+CREATE POLICY pol_kurye ON adres FOR SELECT TO hs_kurye
+    USING (EXISTS (SELECT 1 FROM siparis s
+                   WHERE s.adres_id = adres.adres_id AND s.kurye_id = (SELECT hs_kullanici_id())
+                     AND s.durum IN ('HAZIR', 'YOLDA')));

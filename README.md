@@ -75,6 +75,10 @@ Ortak veritabanında şema değişiklikleri `database/migrations/` altındaki do
 (`schema.sql` baştan çalıştırılmaz, tabloları siler). Dosyalar numara sırasıyla Supabase
 **SQL Editor**'da çalıştırılır; tekrar çalıştırmak zararsızdır.
 
+Güvenlik testi (rapor 5.4, migration 010'dan sonra): `database/rls_test.sql` SQL Editor'da
+çalıştırılır. Müşteri, kurye ve admin rollerinin gözünden kontrolleri tablo olarak gösterir (hepsi
+**GEÇTİ** olmalı) ve deneme verisini geri alır, veritabanında kayıt bırakmaz.
+
 ### Performans veritabanı (rapor 7.1)
 
 Toplu veri ve indeks karşılaştırması **ortak veritabanında yapılmaz**. Ayrı, boş bir Supabase
