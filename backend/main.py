@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.routers import admin_hesap, admin_katalog, admin_kupon, admin_siparis, adres, auth, isletme, konum, kurye, siparis
+from app.routers import admin_hesap, admin_katalog, admin_kupon, admin_siparis, adres, auth, isletme, konum, kurye, profil, siparis
 
 app = FastAPI(title="372 Project API", version="0.1.0")
 
@@ -23,6 +23,7 @@ app.include_router(admin_siparis.router, prefix="/admin", tags=["admin-siparis"]
 app.include_router(admin_hesap.router, prefix="/admin", tags=["admin-hesap"])
 app.include_router(admin_kupon.router, prefix="/admin", tags=["admin-kupon"])
 app.include_router(kurye.router, prefix="/kurye", tags=["kurye"])
+app.include_router(profil.router, prefix="/profil", tags=["profil"])
 
 
 @app.get("/")
