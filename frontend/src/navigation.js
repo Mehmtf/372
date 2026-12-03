@@ -13,6 +13,7 @@ export const MENUS = {
     { path: "/kurye/aktif", label: "Aktif teslimat" },
     { path: "/kurye/gecmis", label: "Geçmiş" },
     { path: "/kurye/durum", label: "Çalışma durumu" },
+    { path: "/profilim", label: "Profilim" },
   ],
   ADMIN: [
     { path: "/admin/siparisler", label: "Siparişler" },
@@ -20,6 +21,7 @@ export const MENUS = {
     { path: "/admin/katalog", label: "Katalog" },
     { path: "/admin/kuponlar", label: "Kuponlar" },
     { path: "/admin/raporlar", label: "Raporlar" },
+    { path: "/profilim", label: "Profilim" },
   ],
 };
 

@@ -6,6 +6,7 @@ import AdminKatalogPage from "./pages/AdminKatalogPage.jsx";
 import AdminSiparislerPage from "./pages/AdminSiparislerPage.jsx";
 import AdminHesaplarPage from "./pages/AdminHesaplarPage.jsx";
 import AdminKuponlarPage from "./pages/AdminKuponlarPage.jsx";
+import ProfilimPage from "./pages/ProfilimPage.jsx";
 import IsletmelerPage from "./pages/IsletmelerPage.jsx";
 import IsletmeDetayPage from "./pages/IsletmeDetayPage.jsx";
 import SepetPage from "./pages/SepetPage.jsx";
@@ -32,6 +33,9 @@ function App() {
       {/* Yalnız giriş yapmış kullanıcılar; hepsi ortak üst menüyle gösterilir */}
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
+          {/* Her rol (rapor 5.2: ortak ekran) */}
+          <Route path="/profilim" element={<ProfilimPage />} />
+
           <Route element={<RequireRole roles={["MUSTERI"]} />}>
             <Route path="/isletmeler" element={<IsletmelerPage />} />
             <Route path="/isletmeler/:isletmeId" element={<IsletmeDetayPage />} />
@@ -39,7 +43,6 @@ function App() {
             <Route path="/siparislerim" element={<SiparislerimPage />} />
             <Route path="/siparislerim/:siparisId" element={<SiparisDetayPage />} />
             <Route path="/adreslerim" element={<AdreslerimPage />} />
-            <Route path="/profilim" element={<PlaceholderPage title="Profilim" />} />
           </Route>
 
           <Route element={<RequireRole roles={["KURYE"]} />}>
