@@ -22,6 +22,15 @@ BEGIN
     ) THEN
         ALTER TABLE kupon ADD CONSTRAINT ck_kupon_kod CHECK (kod ~ '^[A-Z0-9_-]{3,20}$') NOT VALID;
     END IF;
+    -- Eski kayıtların hepsi kurala uyuyorsa kısıt tam doğrulanır (schema.sql'deki gibi VALID olur).
+    -- Uymayan varsa NOT VALID kalır ve hangi kodlar olduğu bildirilir (düzeltilip bu dosya tekrar
+    -- çalıştırılınca doğrulanır).
+    IF EXISTS (SELECT 1 FROM kupon WHERE kod !~ '^[A-Z0-9_-]{3,20}$') THEN
+        RAISE NOTICE 'ck_kupon_kod NOT VALID kaldı; kurala uymayan kodlar: %',
+            (SELECT string_agg(kod, ', ') FROM kupon WHERE kod !~ '^[A-Z0-9_-]{3,20}$');
+    ELSE
+        ALTER TABLE kupon VALIDATE CONSTRAINT ck_kupon_kod;
+    END IF;
 END;
 $$;
 
