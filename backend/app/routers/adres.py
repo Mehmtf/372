@@ -1,13 +1,18 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Path, status
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.dependencies import require_role
 from app.schemas.adres import AdresRequest, AdresResponse
+from app.schemas.katalog import INT4_MAX
 
 # Müşteri: Adreslerim (rapor 5.2, 3.5). Bütün sorgular musteri_id = oturum sahibi
 # ile filtrelenir; başka müşterinin adresi "yok" (404) gibi davranır, varlığı bile sızmaz.
 router = APIRouter()
+# adres_id INTEGER: sınır dışı değer veritabanına gitmeden 422 olur (yoksa asyncpg taşma hatası, 500).
+AdresKimligi = Annotated[int, Path(ge=1, le=INT4_MAX)]
 
 ICERIK_ALANLARI = ("baslik", "il", "ilce", "mahalle", "acik_adres")
 
@@ -57,7 +62,7 @@ async def adres_ekle(
 
 @router.put("/{adres_id}", response_model=AdresResponse)
 async def adres_duzenle(
-    adres_id: int,
+    adres_id: AdresKimligi,
     payload: AdresRequest,
     kullanici: dict = Depends(require_role("MUSTERI")),
     db: AsyncSession = Depends(get_db),
@@ -127,7 +132,7 @@ async def adres_duzenle(
 
 @router.patch("/{adres_id}/pasif", status_code=status.HTTP_204_NO_CONTENT)
 async def adres_pasife_al(
-    adres_id: int,
+    adres_id: AdresKimligi,
     kullanici: dict = Depends(require_role("MUSTERI")),
     db: AsyncSession = Depends(get_db),
 ):
