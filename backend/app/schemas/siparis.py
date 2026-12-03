@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 from typing import Literal, Optional
-from pydantic import BaseModel, ConfigDict, Field, computed_field
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 from app.schemas.katalog import Kimlik
 
 # Müşteri: Siparişi onayla (rapor 5.2, 6.1). musteri_id istekte yoktur: token'dan gelir.
@@ -83,8 +83,36 @@ class SiparisDurumLogResponse(BaseModel):
     degisim_zamani: datetime
 
 
+class SiparisYorumResponse(BaseModel):
+    puan: int
+    metin: str | None
+    tarih: datetime
+
+
 class SiparisDetayResponse(SiparisOzetResponse):
     adres: SiparisAdresResponse
     kalemler: list[SiparisKalemiResponse]
     durum_gecmisi: list[SiparisDurumLogResponse]
     odeme_zamani: datetime | None
+    yorum: SiparisYorumResponse | None
+
+    # Değerlendirme (rapor 5.2): yalnız teslim edilmiş siparişe; yorum varsa güncellenir
+    @computed_field
+    @property
+    def degerlendirilebilir(self) -> bool:
+        return self.durum == "TESLIM_EDILDI"
+
+
+class YorumRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    puan: int = Field(ge=1, le=5)
+    metin: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("metin")
+    @classmethod
+    def bos_metin_null(cls, metin):
+        # Boş metin '' yerine NULL saklanır (metin isteğe bağlıdır)
+        if metin is None:
+            return None
+        return metin.strip() or None

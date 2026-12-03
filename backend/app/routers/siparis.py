@@ -10,6 +10,7 @@ from app.dependencies import require_role
 from app.schemas.katalog import INT4_MAX
 from app.schemas.siparis import (
     KuponOnizleme, SiparisDetayResponse, SiparisListesiResponse, SiparisOlusturRequest, SiparisOlusturResponse,
+    YorumRequest,
 )
 from app.utils.is_kurali import is_kurali_hatasi
 
@@ -128,7 +129,12 @@ async def _siparis_detayini_oku(db: AsyncSession, siparis_id: int, musteri_id: i
                    ) ORDER BY l.log_id)
                    FROM siparis_durum_log l
                    WHERE l.siparis_id = s.siparis_id
-               ), CAST('[]' AS jsonb)) AS durum_gecmisi
+               ), CAST('[]' AS jsonb)) AS durum_gecmisi,
+               (
+                   SELECT jsonb_build_object('puan', y.puan, 'metin', y.metin, 'tarih', y.tarih)
+                   FROM yorum y
+                   WHERE y.siparis_id = s.siparis_id
+               ) AS yorum
         FROM siparis s
         JOIN isletme i ON i.isletme_id = s.isletme_id
         JOIN odeme o ON o.siparis_id = s.siparis_id
@@ -192,3 +198,38 @@ async def kupon_onizle(
         if hata is None:
             raise
         raise hata from e
+
+
+@siparis_router.put("/{siparis_id}/yorum", response_model=SiparisDetayResponse)
+async def siparisi_degerlendir(
+    siparis_id: SiparisKimligi, payload: YorumRequest, kullanici: MusteriOturumu, db: Veritabani,
+):
+    # Değerlendirme (rapor 3.8, 5.2): siparişe bir yorum; varsa güncellenir. Tek komut:
+    # UNIQUE (siparis_id) sayesinde eşzamanlı iki istek de ikinci yorum açamaz.
+    # Sahiplik burada (SELECT ... WHERE musteri_id), "yalnız TESLIM_EDILDI" kuralı trg_yorum_koru'da.
+    # Güncellemede tarih değişmez: ilk değerlendirme zamanı korunur.
+    # INSERT ... SELECT'te parametre tipi bağlamdan çıkmaz; CAST ile açıkça verilir.
+    musteri_id = kullanici["kullanici_id"]
+    try:
+        result = await db.execute(text("""
+            INSERT INTO yorum (siparis_id, puan, metin)
+            SELECT s.siparis_id, CAST(:puan AS int), CAST(:metin AS text)
+            FROM siparis s
+            WHERE s.siparis_id = :siparis_id AND s.musteri_id = :musteri_id
+            ON CONFLICT (siparis_id) DO UPDATE SET puan = EXCLUDED.puan, metin = EXCLUDED.metin
+            RETURNING yorum_id
+        """), {"siparis_id": siparis_id, "musteri_id": musteri_id, "puan": payload.puan, "metin": payload.metin})
+        if result.scalar_one_or_none() is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail={"kod": "SIPARIS_BULUNAMADI"})
+        yanit = await _siparis_detayini_oku(db, siparis_id, musteri_id)
+        await db.commit()
+        return yanit
+    except DBAPIError as e:
+        await db.rollback()
+        hata = is_kurali_hatasi(e)
+        if hata is None:
+            raise
+        raise hata from e
+    except Exception:
+        await db.rollback()
+        raise
