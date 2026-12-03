@@ -1,4 +1,4 @@
-"""Veritabanı fonksiyonlarının (siparis_olustur, siparis_iptal, kupon_dogrula) iş kuralı hatalarını HTTP'ye çevirir.
+"""Veritabanı fonksiyonlarının (siparis_olustur, siparis_iptal, kupon_dogrula, kurye_* ve admin_*) iş kuralı hatalarını HTTP'ye çevirir.
 
 Fonksiyonlar kural ihlalinde RAISE EXCEPTION 'STOK_YETERSIZ' gibi sabit bir anahtar fırlatır
 (SQLSTATE P0001); ayrıntı (hangi ürün, kalan stok...) DETAIL içinde JSON'dur. SQLAlchemy bu
