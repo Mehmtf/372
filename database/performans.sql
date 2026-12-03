@@ -175,22 +175,46 @@ ORDER BY net_ciro DESC, k.kupon_id
 $q$);
 
 -- Bir sorguyu ölçer: 1 ısınma + 3 ölçüm. Planın son halinden indeks ve tam tarama bilgisi çıkarılır.
+--
+-- Önce sorgu yalnız PLANLANIR (EXPLAIN, çalıştırmadan). Tahmini maliyet sınırı aşarsa EXPLAIN
+-- ANALYZE atlanır ve sonuç "ATLANDI" olarak kaydedilir. Neden: indekssiz senaryoda kurye
+-- performans sorgusu her teslim edilmiş sipariş için 960 bin satırlık log tablosunu baştan
+-- tarar (Nested Loop + Seq Scan; tahmini maliyet ~170 milyon): ölçüm saatler sürer, script
+-- takılır. statement_timeout burada işe yaramaz: sayaç istemciden gelen komut başına (bu DO
+-- bloğunun tamamına) bir kez başlar, içerideki EXECUTE'lara ayrı ayrı uygulanmaz.
+-- Sınır 10 milyon: aynı veride indeksli planların maliyeti bunun çok altındadır.
 CREATE OR REPLACE FUNCTION pg_temp.perf_olc(p_senaryo TEXT, p_donem TEXT, p_sorgu TEXT, p_sql TEXT)
 RETURNS JSONB LANGUAGE plpgsql AS $f$
 DECLARE
+    tahmin JSONB;
+    maliyet NUMERIC;
     p JSONB;
     sureler NUMERIC[] := '{}';
+    atlandi BOOLEAN;
 BEGIN
-    EXECUTE 'EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ' || p_sql INTO p;
-    FOR i IN 1..3 LOOP
+    EXECUTE 'EXPLAIN (FORMAT JSON) ' || p_sql INTO tahmin;
+    maliyet := (tahmin -> 0 -> 'Plan' ->> 'Total Cost')::NUMERIC;
+    atlandi := maliyet > 10000000;
+
+    IF atlandi THEN
+        p := tahmin;   -- yalnız tahmini plan (gerçek süre ve blok sayısı yok)
+    ELSE
         EXECUTE 'EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ' || p_sql INTO p;
-        sureler := sureler || (p -> 0 ->> 'Execution Time')::NUMERIC;
-    END LOOP;
+        FOR i IN 1..3 LOOP
+            EXECUTE 'EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ' || p_sql INTO p;
+            sureler := sureler || (p -> 0 ->> 'Execution Time')::NUMERIC;
+        END LOOP;
+    END IF;
+
     RETURN jsonb_build_object(
         'senaryo', p_senaryo, 'donem', p_donem, 'sorgu', p_sorgu,
         'calisma_ms', (SELECT percentile_disc(0.5) WITHIN GROUP (ORDER BY x) FROM unnest(sureler) x),
         'en_kisa_ms', (SELECT MIN(x) FROM unnest(sureler) x),
         'planlama_ms', (p -> 0 ->> 'Planning Time')::NUMERIC,
+        'tahmini_maliyet', ROUND(maliyet),
+        'not', CASE WHEN atlandi
+                    THEN 'ATLANDI: tahmini maliyet ' || ROUND(maliyet) || ' > 10000000 (EXPLAIN ANALYZE saatler sürerdi)'
+               END,
         'diskten_blok', (p -> 0 -> 'Plan' ->> 'Shared Read Blocks')::BIGINT,
         'bellekten_blok', (p -> 0 -> 'Plan' ->> 'Shared Hit Blocks')::BIGINT,
         'indeksler', (SELECT string_agg(DISTINCT v #>> '{}', ', ')
@@ -229,6 +253,7 @@ $f$;
 
 CREATE TEMP TABLE performans_olcum (
     senaryo TEXT, donem TEXT, sorgu TEXT, calisma_ms NUMERIC, en_kisa_ms NUMERIC, planlama_ms NUMERIC,
+    tahmini_maliyet NUMERIC, "not" TEXT,
     diskten_blok BIGINT, bellekten_blok BIGINT, indeksler TEXT, seq_scan TEXT, plan JSONB
 ) ON COMMIT PRESERVE ROWS;
 
@@ -273,6 +298,7 @@ BEGIN
     INSERT INTO performans_olcum
     SELECT e ->> 'senaryo', e ->> 'donem', e ->> 'sorgu', (e ->> 'calisma_ms')::NUMERIC,
            (e ->> 'en_kisa_ms')::NUMERIC, (e ->> 'planlama_ms')::NUMERIC,
+           (e ->> 'tahmini_maliyet')::NUMERIC, e ->> 'not',
            (e ->> 'diskten_blok')::BIGINT, (e ->> 'bellekten_blok')::BIGINT,
            e ->> 'indeksler', e ->> 'seq_scan', e -> 'plan'
     FROM jsonb_array_elements(sonuc) e;
@@ -285,6 +311,9 @@ SELECT o.sorgu, o.donem,
        MAX(o.calisma_ms) FILTER (WHERE o.senaryo = 'B_indekssiz')   AS b_indekssiz_ms,
        MAX(o.calisma_ms) FILTER (WHERE o.senaryo = 'C_durum_zaman') AS c_durum_zaman_ms,
        MAX(o.calisma_ms) FILTER (WHERE o.senaryo = 'D_kismi')       AS d_kismi_ms,
+       MAX(o.tahmini_maliyet) FILTER (WHERE o.senaryo = 'A_mevcut')    AS a_tahmini_maliyet,
+       MAX(o.tahmini_maliyet) FILTER (WHERE o.senaryo = 'B_indekssiz') AS b_tahmini_maliyet,
+       string_agg(o.senaryo || ': ' || o."not", '; ') FILTER (WHERE o."not" IS NOT NULL) AS notlar,
        MAX(o.indeksler)  FILTER (WHERE o.senaryo = 'A_mevcut')      AS a_kullanilan_indeksler,
        MAX(o.seq_scan)   FILTER (WHERE o.senaryo = 'A_mevcut')      AS a_tam_tarama,
        MAX(o.indeksler)  FILTER (WHERE o.senaryo = 'C_durum_zaman') AS c_kullanilan_indeksler,
