@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
+from app.schemas.auth import Sifre
 from app.schemas.kurye import AracTipi, CalismaDurumu, plaka_normalize
 from app.utils.telefon import TelefonAlani
 
@@ -36,26 +37,26 @@ class HesapListesiResponse(BaseModel):
 
 class HesapOlusturRequest(BaseModel):
     """Yalnız KURYE ve ADMIN açılır; müşteri kendi kaydolur (/auth/register)."""
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    # str_strip_whitespace kullanılmaz: şifredeki boşluklar şifrenin parçasıdır, kırpılmamalı
+    model_config = ConfigDict(extra="forbid")
 
     rol: Literal["KURYE", "ADMIN"]
     ad: str = Field(min_length=1, max_length=50)
     soyad: str = Field(min_length=1, max_length=50)
     email: EmailStr = Field(max_length=100)
     telefon: TelefonAlani = None
-    sifre: str = Field(min_length=8)
+    sifre: Sifre
     # KURYE için
     arac_tipi: AracTipi | None = None
     plaka: str | None = Field(default=None, max_length=15)
     # ADMIN için (rapor 3.4: 1-5, varsayılan 1)
     yetki_seviyesi: int | None = Field(default=None, ge=1, le=5)
 
-    @field_validator("sifre")
+    @field_validator("ad", "soyad", "email", mode="before")
     @classmethod
-    def sifre_bcrypt_siniri(cls, v: str) -> str:
-        if len(v.encode("utf-8")) > 72:
-            raise ValueError("Şifre çok uzun")
-        return v
+    def bosluk_kirp(cls, v):
+        # Uzunluk kontrolünden önce kırpılır: "   " boş sayılır
+        return v.strip() if isinstance(v, str) else v
 
     @field_validator("plaka", mode="before")
     @classmethod
