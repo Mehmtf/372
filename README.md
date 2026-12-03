@@ -69,6 +69,26 @@ Daha gelişmiş SQL sorguları için pgAdmin4 kullanmak istersen:
 - **Username**: `postgres.ymmdhmiujfwgluqniutd`
 - **Password**: (ayrıca iletilecek)
 
+### Migration'lar
+
+Ortak veritabanında şema değişiklikleri `database/migrations/` altındaki dosyalarla yapılır
+(`schema.sql` baştan çalıştırılmaz, tabloları siler). Dosyalar numara sırasıyla Supabase
+**SQL Editor**'da çalıştırılır; tekrar çalıştırmak zararsızdır.
+
+### Performans veritabanı (rapor 7.1)
+
+Toplu veri ve indeks karşılaştırması **ortak veritabanında yapılmaz**. Ayrı, boş bir Supabase
+projesi (ücretsiz plan yeterli, ~300 MB) açılır ve SQL Editor'da sırayla çalıştırılır:
+
+1. `database/schema.sql`: boş projede tüm şemayı kurar (migration'lar zaten içinde)
+2. `database/seed/toplu_veri.sql`: 250.000 sipariş, ~625.000 kalem, ~950.000 log üretir; sonda tablo
+   boyutlarını gösterir. Sipariş tablosu boş değilse çalışmaz.
+3. `database/performans.sql`: beş rapor sorgusunu indeksli/indekssiz ve iki aday indeksle ölçer;
+   sonda karşılaştırma tablosunu gösterir (sonucu CSV olarak indirin). İndeksler sonunda eski haline döner.
+
+SQL Editor zaman aşımı verirse aynı dosyalar `psql` ile çalıştırılır (bağlantı adresi:
+Project Settings → Database). Uygulama bu projeye bağlanmaz; ortak veritabanında kalır.
+
 ---
 
 ## 2. Backend Kurulumu
